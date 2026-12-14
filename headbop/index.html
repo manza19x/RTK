@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Headbop Studio</title>
-<meta name="claude:search" content="Headbop Studio es un juego de ritmo y visualizador musical donde un personaje vectorial baila y mueve la cabeza al beat en una playa con palmeras y otros escenarios. Se ajustan BPM con deslizador o Tap, la intensidad (Intenso, Hype, Chill) y el atuendo, incluido un fantasma encapuchado con túnica negra y máscara blanca; tocando el escenario en el beat se ganan PERFECT, combo y modo Fever con fuego y láseres. Drop hace una cuenta regresiva y explota con confeti y bocina, Freestyle cambia de pasos y Crew agrega bailarines de respaldo.">
+<meta name="claude:search" content="Headbop Studio es un juego de ritmo y visualizador musical donde un personaje vectorial baila y mueve la cabeza al beat en una playa con palmeras y otros escenarios. Se ajustan BPM con deslizador o Tap, la intensidad (Intenso, Hype, Chill) y el atuendo, incluido Pulso, un DJ con capucha de orejas y cara de pantalla, y un fantasma encapuchado con túnica negra y máscara blanca; tocando el escenario en el beat se ganan PERFECT, combo y modo Fever con fuego y láseres. Drop hace una cuenta regresiva y explota con confeti y bocina, Freestyle cambia de pasos y Crew agrega bailarines de respaldo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap">
@@ -89,6 +89,7 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
 #scene[data-o=estrella]{--shorts:#f6f6fb;--sline:#b9bccb}
 #scene[data-o=espectro]{--skin:#17131d;--line:#000;--face:#f1efe6;--arm:#17131d;--hand:#f1efe6;--leg:#17131d;--shorts:#17131d;--sline:#000}
 #scene[data-o=fantasma]{--skin:#1d1d23;--line:#0b0b0e;--face:#0f0f13;--arm:#1d1d23;--hand:#111114;--leg:#1b1b21;--shorts:#1b1b21;--sline:#0b0b0e}
+#scene[data-o=pulso]{--skin:#e8407a;--line:#7a1640;--face:#0b0f1c;--arm:#e8407a;--hand:#f4f4f8;--leg:#2d3142;--shorts:#2d3142;--sline:#171a26}
 #scene[data-o=guerrero]{--skin:#9ba6b5;--line:#4b5563;--face:#c9d1dc;--arm:url(#metal);--hand:#6e7a8a;--leg:#8893a3;--shorts:#5a6576;--sline:#353d4a}
 .sk{fill:var(--skin);stroke:var(--line);stroke-width:2}
 .face{fill:var(--face);stroke:var(--line);stroke-width:2}
@@ -132,6 +133,7 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
    <button data-o="espectro" aria-pressed="false">💀 Espectro</button>
    <button data-o="guerrero" aria-pressed="false">🤖 Guerrero</button>
    <button data-o="fantasma" aria-pressed="false">👻 Fantasma</button>
+   <button data-o="pulso" aria-pressed="false">📺 Pulso</button>
   </nav>
  </header>
 
@@ -152,6 +154,7 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f7fa"/><stop offset="1" stop-color="#8f9bab"/></linearGradient>
    <pattern id="dots" width="11" height="11" patternUnits="userSpaceOnUse"><rect width="11" height="11" fill="#6a3820"/><circle cx="3" cy="3" r="1.7" fill="#fff"/><circle cx="8.5" cy="8.5" r="1.7" fill="#fff"/></pattern>
    <radialGradient id="gBlue" gradientUnits="userSpaceOnUse" cx="270" cy="150" r="460"><stop offset="0" stop-color="#3a9af0"/><stop offset=".5" stop-color="#0d47b8"/><stop offset="1" stop-color="#051a5c"/></radialGradient>
+   <linearGradient id="gRoof" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="250"><stop offset="0" stop-color="#0d1330"/><stop offset="1" stop-color="#3a2268"/></linearGradient>
    <linearGradient id="gFlame" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff3d1f"/><stop offset=".55" stop-color="#ffb01f"/><stop offset="1" stop-color="#ffe45c" stop-opacity="0"/></linearGradient>
    <g id="palm">
     <path d="M50 340 Q60 262 70 200 Q77 160 72 120 L84 120 Q90 164 83 204 Q73 262 66 340 Z" fill="#8a6a55" stroke="#5b4333" stroke-width="2"/>
@@ -259,6 +262,19 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
     <ellipse cx="210" cy="380" rx="260" ry="46" fill="#7cc0ff" opacity=".22"/>
     <g class="drift" fill="#cfe4ff" opacity=".08"><ellipse cx="90" cy="330" rx="160" ry="16"/><ellipse cx="360" cy="352" rx="170" ry="14"/></g>
    </g>
+   <!-- Azotea -->
+   <g class="only pulso">
+    <rect x="-520" y="-420" width="1480" height="1320" fill="url(#gRoof)"/>
+    <path id="stars2" fill="#fff" opacity=".7"/>
+    <circle cx="96" cy="70" r="26" fill="#ffe9b0"/><circle cx="106" cy="64" r="24" fill="#1a1640"/>
+    <path id="sky1" fill="#231d4d"/><path id="sky2" fill="#16142f"/><path id="win" fill="#ffd36b" opacity=".8"/>
+    <g><rect x="292" y="132" width="96" height="30" rx="6" fill="#16142f" stroke="#3ef2d0" stroke-width="3"/><text x="340" y="155" text-anchor="middle" font-size="20" fill="#3ef2d0">PULSO</text><path d="M310 162 V214 M370 162 V214" stroke="#16142f" stroke-width="4"/></g>
+    <rect x="-520" y="250" width="1480" height="700" fill="#1b1e2e"/>
+    <path d="M-520 250 H960" stroke="#3ef2d0" stroke-width="3" opacity=".7"/>
+    <path id="roof" stroke="#2a2e44" stroke-width="2" fill="none"/>
+    <g fill="#2a2e44"><rect x="20" y="270" width="54" height="40" rx="4"/><rect x="28" y="262" width="38" height="10" rx="3"/></g>
+    <ellipse cx="210" cy="378" rx="200" ry="30" fill="#e8407a" opacity=".12"/>
+   </g>
    <rect id="dark" x="-520" y="-420" width="1480" height="1320" fill="#05030f" opacity="0"/>
    <g id="rays" opacity="0" fill="#fff"></g>
    <g id="waves" fill="none" stroke="#fff" stroke-width="3"></g>
@@ -290,6 +306,7 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
        <path d="M176 374 V352 Q178 344 196 344 Q210 344 210 356 V374Z M210 374 V356 Q210 344 224 344 Q242 344 244 352 V374Z" fill="url(#metal)" stroke="#4b5563" stroke-width="2"/>
        <g fill="#25e6ff"><rect x="189" y="312" width="14" height="4" rx="2"/><rect x="217" y="312" width="14" height="4" rx="2"/></g>
       </g>
+      <g class="only pulso"><g fill="#262938" stroke="#171a26" stroke-width="2"><rect x="181" y="300" width="14" height="18" rx="3"/><rect x="225" y="300" width="14" height="18" rx="3"/></g><path d="M174 374 V360 Q176 350 196 350 Q211 350 211 362 V374Z M209 374 V362 Q209 350 224 350 Q244 350 246 360 V374Z" fill="#f4f4f8" stroke="#171a26" stroke-width="2"/><path d="M174 369 H211 M209 369 H246" stroke="#3ef2d0" stroke-width="5"/></g>
       <g class="only fantasma"><path d="M176 374 V354 Q178 346 196 346 Q210 346 210 358 V374Z M210 374 V358 Q210 346 224 346 Q242 346 244 354 V374Z" fill="#111114" stroke="#000" stroke-width="2"/><path d="M176 370 H210 M210 370 H244" stroke="#2c2c35" stroke-width="4"/></g>
      </g>
 
@@ -326,6 +343,13 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
       <rect class="only estrella" x="180" y="250" width="60" height="6" fill="#e23b3b"/>
       <path class="only espectro" d="M196 258 Q210 252 224 258 Q226 270 214 272 L210 266 L206 272 Q194 270 196 258Z" fill="#f1efe6"/>
       <g class="only guerrero"><rect x="178" y="248" width="64" height="10" rx="3" fill="#2d3442"/><rect x="203" y="247" width="14" height="12" rx="3" fill="#25e6ff"/></g>
+      <g class="only pulso">
+       <path d="M176 160 Q210 150 244 160 Q252 210 248 270 H172 Q168 210 176 160Z" fill="#e8407a" stroke="#7a1640" stroke-width="2"/>
+       <rect x="172" y="258" width="76" height="12" rx="5" fill="#3ef2d0"/>
+       <path d="M188 222 H232 L228 248 H192Z" fill="#d1336a" stroke="#7a1640" stroke-width="2"/>
+       <path d="M210 166 V256" stroke="#7a1640" stroke-width="2"/>
+       <path d="M202 166 V196 M218 166 V196" stroke="#f4f4f8" stroke-width="2.5" stroke-linecap="round"/><circle cx="202" cy="198" r="3" fill="#3ef2d0"/><circle cx="218" cy="198" r="3" fill="#3ef2d0"/>
+      </g>
       <g class="only fantasma">
        <path d="M178 160 Q210 150 242 160 Q250 200 252 250 L260 334 L251 322 L246 340 L237 324 L229 344 L221 326 L213 346 L206 326 L198 344 L190 324 L182 340 L176 322 L166 334 L170 250 Q170 200 178 160Z" fill="#1d1d23" stroke="#0b0b0e" stroke-width="2" stroke-linejoin="round"/>
        <path d="M194 182 Q190 260 196 328 M226 182 Q232 260 224 328 M210 204 V318" stroke="#2c2c35" stroke-width="2" fill="none"/>
@@ -334,6 +358,7 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
       <g id="chain"><path d="M194 160 Q210 194 226 160" fill="none" stroke="#f5c542" stroke-width="3.5" stroke-dasharray="3 1.5"/><circle cx="210" cy="185" r="7" fill="#f5c542" stroke="#b8860b" stroke-width="2"/></g>
 
       <g id="head">
+       <g class="only pulso" fill="#e8407a" stroke="#7a1640" stroke-width="2" stroke-linejoin="round"><path d="M166 74 L162 34 L194 58Z"/><path d="M254 74 L258 34 L226 58Z"/><path d="M158 128 Q154 58 210 46 Q266 58 262 128 Q262 160 244 170 L176 170 Q158 160 158 128Z"/><path d="M168 68 L166 44 L186 60Z M252 68 L254 44 L234 60Z" fill="#3ef2d0" stroke="none"/></g>
        <path class="only fantasma" d="M156 130 Q152 60 210 38 Q268 60 264 130 Q264 162 246 172 L174 172 Q156 162 156 130Z" fill="#17171c" stroke="#0b0b0e" stroke-width="2"/>
        <circle class="only espectro" cx="210" cy="106" r="49" fill="#17131d"/>
        <g class="only playa estrella">
@@ -385,6 +410,12 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
          <circle cx="166" cy="112" r="8" fill="#7d8899" stroke="#4b5563" stroke-width="2"/><circle cx="254" cy="112" r="8" fill="#7d8899" stroke="#4b5563" stroke-width="2"/>
          <path d="M210 56 V38" stroke="#4b5563" stroke-width="3"/><circle id="ant" cx="210" cy="36" r="5.5" fill="#ff3b55"/>
         </g>
+        <g class="only pulso">
+         <rect x="178" y="80" width="64" height="58" rx="14" fill="#0b0f1c" stroke="#3ef2d0" stroke-width="3"/>
+         <g fill="#3ef2d0"><rect id="peL" x="192" y="94" width="9" height="12" rx="3"/><rect id="peR" x="219" y="94" width="9" height="12" rx="3"/></g>
+         <g id="pbars" fill="#e8407a"><rect x="190" width="6" rx="2"/><rect x="199" width="6" rx="2"/><rect x="208" width="6" rx="2"/><rect x="217" width="6" rx="2"/><rect x="226" width="6" rx="2"/></g>
+         <path d="M186 86 Q192 82 200 82" stroke="#fff" stroke-width="2.5" opacity=".35" fill="none" stroke-linecap="round"/>
+        </g>
         <g class="only fantasma">
          <path d="M186 86 Q210 66 234 86 Q246 116 228 142 Q210 160 192 142 Q174 116 186 86Z" fill="#f1eee4" stroke="#b8b2a2" stroke-width="2"/>
          <path d="M198 88 Q210 80 222 88" stroke="#fff" stroke-width="3" fill="none" opacity=".7" stroke-linecap="round"/>
@@ -423,6 +454,7 @@ hr{border:0;border-top:2px solid #232a48;margin:2px 0;width:100%}
          <rect class="only espectro" x="-2" y="4" width="4" height="30" rx="2" fill="#f1efe6"/>
          <rect class="only estrella" x="-8.5" y="30" width="17" height="9" rx="3" fill="#fff" stroke="#e23b3b" stroke-width="2"/>
          <rect class="only guerrero" x="-8.5" y="28" width="17" height="8" rx="3" fill="#25e6ff"/>
+         <rect class="only pulso" x="-8.5" y="28" width="17" height="9" rx="3" fill="#3ef2d0"/>
          <rect class="only fantasma" x="-8.5" y="30" width="17" height="7" rx="3" fill="#2c2c35"/>
          <circle class="hand" cy="46" r="9"/>
         </g>
@@ -513,6 +545,8 @@ for(const p of $$('[data-wave]')){const[y,a,l]=p.dataset.wave.split(',').map(Num
  shirts.forEach((c,i)=>mk('path',{d:bd[i],fill:c,opacity:.8},g));skins.forEach((c,j)=>mk('path',{d:hd[j],fill:c},g))}
 {let d='';for(let i=0;i<80;i++){const x=-230+R()*880,y=R()*210,r=R()<.2?1.6:.9;d+=`M${f2(x-r)} ${f2(y)}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`}$('#stars').setAttribute('d',d)}
 {let d='';for(let k=1;k<16;k++)d+=`M-520 ${f2(262+k*k*1.45)}H960`;for(let j=-24;j<=24;j++)d+=`M210 262L${f2(210+j*40*638/138)} 900`;$('#grid').setAttribute('d',d)}
+{let a='',b='',w='',st='',x=-520;while(x<960){const bw=30+R()*40,h=60+R()*120,far=R()<.5;(far?(t=>a+=t):(t=>b+=t))(`M${f2(x)} 250V${f2(250-h-(far?20:0))}h${f2(bw)}V250Z`);if(!far)for(let yy=250-h+10;yy<240;yy+=14)for(let xx=x+6;xx<x+bw-6;xx+=10)if(R()<.35)w+=`M${f2(xx)} ${f2(yy)}h4v6h-4z`;x+=bw+R()*6}
+ for(let i=0;i<60;i++)st+=`M${f2(-230+R()*880)} ${f2(R()*150)}h1.6v1.6h-1.6z`;let r='';for(let k=1;k<10;k++)r+=`M-520 ${f2(250+k*k*2)}H960`;$('#sky1').setAttribute('d',a);$('#sky2').setAttribute('d',b);$('#win').setAttribute('d',w);$('#stars2').setAttribute('d',st);$('#roof').setAttribute('d',r)}
 {let d='';for(let x=-512;x<960;x+=32)d+=`M${x} 311V900`;for(const y of[342,376,414])d+=`M-520 ${y}H960`;$('#tiles').setAttribute('d',d)}
 {const pts=[];for(let i=0;i<24;i++){const a=i/24*Math.PI*2,r=i%2?30:48;pts.push(f2(Math.cos(a)*r*1.3)+','+f2(Math.sin(a)*r*.85))}$('#burst').setAttribute('points',pts.join(' '))}
 {const g=$('#rays');for(let i=0;i<16;i++){const a=i/16*Math.PI*2,b=a+Math.PI/18;mk('polygon',{points:`0,0 ${f2(Math.cos(a)*760)},${f2(Math.sin(a)*760)} ${f2(Math.cos(b)*760)},${f2(Math.sin(b)*760)}`},g)}}
@@ -533,7 +567,7 @@ const arms=[armL,armR].map(a=>({ua:a.querySelector('.ua'),fa:a.querySelector('.f
 const onlyEls=$$('#scene .only'),moEls=$$('#scene .mo');
 
 /* ---------- datos ---------- */
-const OUT=['playa','nadador','estrella','espectro','guerrero','fantasma'];
+const OUT=['playa','nadador','estrella','espectro','guerrero','fantasma','pulso'];
 const MODES={
  intenso:{amp:1.7,hype:170,sharp:3,tilt:8,pose:'roof'},
  hype:{amp:1,hype:100,sharp:2,tilt:7,pose:'pump'},
@@ -664,7 +698,7 @@ document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.rep
  if(k===' '){e.preventDefault();hit()}else if(k==='d')doDrop();else if(k==='t')tapTempo();else if(k==='m')toggleSound();else if(k==='l')toggleClean();else if(k==='1')setMode('intenso');else if(k==='2')setMode('hype');else if(k==='3')setMode('chill')});
 
 /* ---------- animación ---------- */
-const E={cam:$('#cam'),char:$('#char'),legs:$('#legs'),upper:$('#upper'),head:$('#head'),feat:$('#feat'),hop:$('#hop'),shadow:$('#shadow'),tL:$('#tuftL'),tR:$('#tuftR'),eL:$('#earL'),eR:$('#earR'),eyes:$('#eyes'),pL:$('#palmL'),pR:$('#palmR'),crowd:$('#crowd'),rings:$('#rings'),ant:$('#ant'),scan:$('#scan'),core:$('#core'),glow:$('#glow'),glint:$('#glint'),flash:$('#flash'),pop:$('#pop'),burst:$('#burst'),drop:$('#dropTxt'),woof:$$('.woof'),dark:$('#dark'),rays:$('#rays'),aura:$('#aura'),lasers:$('#lasers'),count:$$('#count text'),beats:$$('#beats i'),move:$('#move')};
+const E={cam:$('#cam'),char:$('#char'),legs:$('#legs'),upper:$('#upper'),head:$('#head'),feat:$('#feat'),hop:$('#hop'),shadow:$('#shadow'),tL:$('#tuftL'),tR:$('#tuftR'),eL:$('#earL'),eR:$('#earR'),eyes:$('#eyes'),pL:$('#palmL'),pR:$('#palmR'),crowd:$('#crowd'),rings:$('#rings'),ant:$('#ant'),scan:$('#scan'),core:$('#core'),glow:$('#glow'),glint:$('#glint'),pbars:$$('#pbars rect'),peL:$('#peL'),peR:$('#peR'),flash:$('#flash'),pop:$('#pop'),burst:$('#burst'),drop:$('#dropTxt'),woof:$$('.woof'),dark:$('#dark'),rays:$('#rays'),aura:$('#aura'),lasers:$('#lasers'),count:$$('#count text'),beats:$$('#beats i'),move:$('#move')};
 const cur=[[10,-104],[10,-112]];
 let last=performance.now()/1000,lastHv=-1,blinkAt=2,rayA=0,lastBi=null,lastMv=null,feverK=0;
 function frame(){
@@ -732,6 +766,7 @@ function frame(){
  else if(S.o==='estrella')E.crowd.setAttribute('transform',`translate(0 ${f2(-4*nn*Math.min(amp,1.5))})`);
  else if(S.o==='guerrero'){E.rings.setAttribute('transform',`translate(210 150) scale(${(1+.05*nn).toFixed(3)}) translate(-210 -150)`);E.ant.setAttribute('fill',n>.45?'#ff3b55':'#5c1322');E.scan.setAttribute('x',f2(179+((beat/2)%1)*54));E.core.setAttribute('opacity',f2(.55+.45*n));for(const w of E.woof)w.style.transform=`scale(${(1+.12*nn).toFixed(3)})`}
  else if(S.o==='espectro')E.glow.setAttribute('opacity',f2(.4+.6*n));
+ else if(S.o==='pulso'){E.pbars.forEach((r,i)=>{const h=3+16*nn*(.35+.65*Math.abs(Math.sin(i*1.9+bi*2.3)));r.setAttribute('y',f2(122-h/2));r.setAttribute('height',f2(h))});const eh=tp>blinkAt?2:n>.75?6:12;E.peL.setAttribute('height',eh);E.peR.setAttribute('height',eh);E.peL.setAttribute('y',100-eh/2);E.peR.setAttribute('y',100-eh/2)}
  else if(S.o==='fantasma')E.glint.setAttribute('opacity',f2(.15+.85*n));
 
  // rayos, ondas, aura, láseres
