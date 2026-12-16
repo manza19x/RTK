@@ -147,9 +147,9 @@ class Video:
         self.porcol = [[], [], []]
         for i, m in enumerate(partidos):
             self.porcol[m["col"]].append(i)
-        self.iconos_card = {A["nombre_datos"]: banderas.icono(A, 66, 54),
-                            B["nombre_datos"]: banderas.icono(B, 66, 54)}
-        self.icono_box = [banderas.icono(A, 132, 100), None, banderas.icono(B, 132, 100)]
+        self.iconos_card = {A["nombre_datos"]: banderas.icono(A, 70, 62),
+                            B["nombre_datos"]: banderas.icono(B, 70, 62)}
+        self.icono_box = [banderas.icono(A, 140, 112), None, banderas.icono(B, 140, 112)]
         self.bg = self._fondo()
         self.cards = [self._card(m) for m in partidos]
         self.card_glow = [glow(c, 10, self.colcol[m["col"]], 2.5) for c, m in zip(self.cards, partidos)]
@@ -196,7 +196,7 @@ class Video:
         d.text((w / 2, 27), f"{año} · {m['torneo']}", font=fuente("Bold", 21 if len(m['torneo']) < 14 else 18),
                fill=(196, 200, 214), anchor="mm")
         il, iv = self.iconos_card[m["local"]], self.iconos_card[m["visita"]]
-        cy = 72
+        cy = 70
         im.alpha_composite(il, (22, int(cy - il.height / 2)))
         im.alpha_composite(iv, (w - 22 - iv.width, int(cy - iv.height / 2)))
         d.text((w / 2, cy), f"{m['gl']}-{m['gv']}", font=fuente("Black", 44), fill="white", anchor="mm")
