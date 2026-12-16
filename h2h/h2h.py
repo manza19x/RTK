@@ -268,7 +268,7 @@ class Video:
         im = self.bg.copy()
         d = ImageDraw.Draw(im)
         cfg = self.cfg
-        intro = ease_out(t / 0.6)
+        intro = 1.0  # todo visible desde el fotograma 0 (miniatura y vista previa)
 
         # título
         ty = 150 - (1 - intro) * 40
@@ -300,7 +300,7 @@ class Video:
                    font=fuente("Bold", 24), fill=(200, 204, 216), anchor="mm")
 
         for i in range(3):
-            sc = ease_back((t - 0.1 * i) / 0.5)
+            sc = 1.0
             box = self.boxes_lider[i] if lider == i else self.boxes[i]
             x, y = COLX[i] - 30, BOX_Y - 30 + 18
             if sc < 0.999:
@@ -474,7 +474,7 @@ def main():
     nf = int(dur * FPS)
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
                             "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264",
-                            "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", mudo],
+                            "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-vf", "setsar=1", mudo],
                            stdin=subprocess.PIPE)
     for f in range(nf):
         enc.stdin.write(v.frame(f / FPS).tobytes())
