@@ -147,9 +147,9 @@ class Video:
         self.porcol = [[], [], []]
         for i, m in enumerate(partidos):
             self.porcol[m["col"]].append(i)
-        self.iconos_card = {A["nombre_datos"]: banderas.icono(A, 66, 44),
-                            B["nombre_datos"]: banderas.icono(B, 66, 44)}
-        self.icono_box = [banderas.icono(A, 132, 88), None, banderas.icono(B, 132, 88)]
+        self.iconos_card = {A["nombre_datos"]: banderas.icono(A, 66, 54),
+                            B["nombre_datos"]: banderas.icono(B, 66, 54)}
+        self.icono_box = [banderas.icono(A, 132, 100), None, banderas.icono(B, 132, 100)]
         self.bg = self._fondo()
         self.cards = [self._card(m) for m in partidos]
         self.card_glow = [glow(c, 10, self.colcol[m["col"]], 2.5) for c, m in zip(self.cards, partidos)]
@@ -377,7 +377,7 @@ class Video:
             gan = A if cuenta[0] > cuenta[2] else B
             titulo = "GANA EL HISTORIAL"
             nombre = gan["nombre"]
-            ic = banderas.icono(gan, int(240 * s), int(160 * s))
+            ic = banderas.icono(gan, int(240 * s), int(190 * s))
         else:
             titulo, nombre, ic = "HISTORIAL", "¡EMPATADOS!", None
         d.text((W / 2, cy - 250), titulo, font=fuente("Black", int(56 * s)), fill=ORO, anchor="mm",
