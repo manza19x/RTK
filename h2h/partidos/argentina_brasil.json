@@ -1,0 +1,10 @@
+{
+  "titulo": "ARGENTINA VS BRASIL",
+  "subtitulo": "TODOS LOS PARTIDOS DE LA HISTORIA",
+  "fuente": "selecciones",
+  "a": {"nombre_datos": "Argentina", "nombre": "ARGENTINA", "codigo": "ARG", "color": "#74ACDF"},
+  "b": {"nombre_datos": "Brazil", "nombre": "BRASIL", "codigo": "BRA", "color": "#2BC255"},
+  "bpm": 124,
+  "por_tiempo": 1,
+  "cierre": "¿QUÉ DUELO QUIERES VER?"
+}

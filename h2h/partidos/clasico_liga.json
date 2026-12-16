@@ -1,0 +1,10 @@
+{
+  "titulo": "REAL MADRID VS BARÇA",
+  "subtitulo": "TODOS LOS CLÁSICOS DE LIGA",
+  "fuente": "laliga",
+  "a": {"nombre_datos": "Real Madrid", "nombre": "MADRID", "codigo": "RMA", "color": "#F2F2F7", "colores": ["#FFFFFF", "#2B2F8F"]},
+  "b": {"nombre_datos": "FC Barcelona", "nombre": "BARÇA", "codigo": "FCB", "color": "#2F6BFF", "colores": ["#A50044", "#004D98"]},
+  "bpm": 124,
+  "por_tiempo": 2,
+  "cierre": "¿QUÉ DUELO QUIERES VER?"
+}
