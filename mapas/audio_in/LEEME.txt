@@ -1,0 +1,2 @@
+Narración grabada fuera (ElevenLabs u otra): audio_in/<episodio>/s1.mp3, s2.mp3 … (un archivo por escena).
+Si existe esta carpeta, build.sh la usa en lugar de la voz sintética.

@@ -4,9 +4,13 @@
 set -e
 cd "$(dirname "$0")"
 EP=$1; W=${2:-4}
-PY=${PY:-python3}; VOICE=${VOICE:?Falta VOICE=/ruta/a/voz.onnx}
+PY=${PY:-python3}
 node tools/script.js "$EP"
-$PY tools/tts.py "$EP" "$VOICE" ${LENGTH:-1.0}
+if [ -d "audio_in/$EP" ]; then   # narración grabada fuera (ElevenLabs…): audio_in/<ep>/s1.mp3 …
+  HF_HUB_DISABLE_XET=1 $PY tools/voz_externa.py "$EP"
+else
+  $PY tools/tts.py "$EP" "${VOICE:?Falta VOICE=/ruta/a/voz.onnx o audio_in/$EP/}" ${LENGTH:-1.0}
+fi
 node render.js "$EP" --workers "$W" 2>&1 | grep -v "GL Driver"
 $PY tools/audio.py "$EP"
 mkdir -p final
