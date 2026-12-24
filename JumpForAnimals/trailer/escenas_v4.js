@@ -119,7 +119,7 @@ const E=[
  else{const c=isl(6),e=(s-3)/1.5,a=5.35;vive('p3','DragonLava',[c[0]-4,c[1]+.3,c[2]],1.15,.9+Math.PI*.5+4.3,.25+e*.3,t);mira([c[0]-4+Math.sin(a+e*.3)*36,c[1]+9,c[2]+Math.cos(a+e*.3)*36],[c[0]-6,c[1]+9,c[2]],56);foco=c;caja=60;lluvia(c,'#ff9a2e',t,-9,60,50,.5);nombre('¡Y usan sus poderes!','#ff9a4d',e)}}],
 // 3 anillos, nubes y aterrizaje perfecto
 [15,22.5,(u,t)=>{const s=u*7.5,L=DT.anillos.filter(a=>a.b==1),c=isl(2),di=[c[0],c[1]+.4,c[2]],T0=.5,T1=4.3,tope=268;let h,x,z;
- const pts=[[-6,.7,-2],...L.map(a=>a.p),[c[0]*.6,tope,c[2]*.2]];if(s<T1){const e=cl((s-T0)/(T1-T0)),hh=.7+(tope-.7)*(1-(1-e)**2);h=hh;let i=0;while(i<pts.length-2&&h>pts[i+1][1])i++;const k=ez(cl((h-pts[i][1])/(pts[i+1][1]-pts[i][1])));x=mix(pts[i][0],pts[i+1][0],k);z=mix(pts[i][2],pts[i+1][2],k)}
+ const pts=[[-19,1,-19],...L.map(a=>a.p),[c[0]*.6,tope,c[2]*.2]];if(s<T1){const e=cl((s-T0)/(T1-T0)),hh=.7+(tope-.7)*(1-(1-e)**2);h=hh;let i=0;while(i<pts.length-2&&h>pts[i+1][1])i++;const k=ez(cl((h-pts[i][1])/(pts[i+1][1]-pts[i][1])));x=mix(pts[i][0],pts[i+1][0],k);z=mix(pts[i][2],pts[i+1][2],k)}
  else{const e=cl((s-T1)/1.35);h=tope-(tope-di[1]-.1)*e*e;const k=ez(e*1.15);x=mix(c[0]*.6,c[0],k);z=mix(c[2]*.2,c[2],k)}
  const suelo=s>T1+1.35,f=s-T1-1.35;pl.position.set(x,h,z);pl.rotation.y=s<T1?t*.6:.75+Math.PI;pl.scale.y=s<T0?1-cl(s/T0)*.25:suelo?1-Math.max(0,.25-f)*1.2:1;postura(P,s<T0?'':s<T1-.35?'sube':suelo?(f>.3?'fiesta':''):'cae',t);
  L.forEach((a,i)=>{const tt=T0+(T1-T0)*(1-Math.sqrt(1-(a.p[1]-.7)/(tope-.7))),e=cl((s-tt)/.45);if(e<1)aro(a,t,e);if(s>tt&&s<tt+.42)gol(i==4?'¡Serie completa!':`Anillo ${i+1}/5`,'+$'+(i==4?'1.59B':'159M'),'#7fe0ff',cl((s-tt)/.42)*.89)});
@@ -129,7 +129,7 @@ const E=[
  DT.dianas.filter(d=>d.b==2).slice(0,1).forEach(d=>diana(d.p,2));diana(di,2);
  if(s>T1&&!suelo){const k=cl((h-c[1])/50),rr=6+k*8+Math.sin(t*14)*.8;caja3([di[0],di[1]+.5,di[2]],[.3,rr,rr],'#ffd23f',{n:1,y:1,a:.5,r:[0,0,Math.PI/2]})}
  if(suelo){onda([di[0],di[1]+.3,di[2]],cl(f/.7),26,'#ffd23f');polvareda([di[0],di[1],di[2]],cl(f/.9),1.8);gol('¡Perfecto! x2','+$318M','#ffcf2e',cl(f/1.75)*.99)}
- foco=[x,h,z];if(s<.9){mira([12,3.6,-16],[x,mix(4,h+4,.8),z],68);caja=60}else if(s<T1-.1){const a=.1+s*.27,D_=mix(42,96,ez((h-95)/80));mira([x+Math.sin(a)*D_,h-14+s*4,z+Math.cos(a)*D_],[x,h+5,z],54);caja=110}else{const a=.55+(s-T1)*.13,k=ez((s-T1+.1)/1.3);mira([c[0]+Math.sin(a)*mix(44,27,k),c[1]+mix(34,10,k),c[2]+Math.cos(a)*mix(44,27,k)],[x,Math.max(c[1]+3,mix(h,c[1]+3.4,k*.6)),z],60);caja=70}
+ foco=[x,h,z];if(s<.9){mira([-31,4.4,-34],[mix(x,-19,.4),mix(4,h+4,.85),mix(z,-19,.4)],64);caja=60}else if(s<T1-.1){const a=.1+s*.27,D_=mix(42,96,ez((h-95)/80));mira([x+Math.sin(a)*D_,h-14+s*4,z+Math.cos(a)*D_],[x,h+5,z],54);caja=110}else{const a=.55+(s-T1)*.13,k=ez((s-T1+.1)/1.3);mira([c[0]+Math.sin(a)*mix(44,27,k),c[1]+mix(34,10,k),c[2]+Math.cos(a)*mix(44,27,k)],[x,Math.max(c[1]+3,mix(h,c[1]+3.4,k*.6)),z],60);caja=70}
  if(f>0&&f<.35)cam.position.y+=Math.sin(t*90)*(.35-f)*2;
  hud(HU({alt:marc(Math.max(0,h-.8)),rec:17400,falt:h>195?'Te faltan<br>0 aquí':'Te faltan<br>2 aquí'}));cap(s>1&&s<4?(s<1.9?'Cruza los anillos':'¡Rompe las nubes!'):'',s<1.9?cl((s-1)/.9):cl((s-1.9)/2.1),500);id('gol').style.top=s<T1?'150px':'440px'}],
 // 4 parkour
