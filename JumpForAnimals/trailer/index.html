@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><style>
+@font-face{font-family:F;src:url(f.woff2)}*{box-sizing:border-box}body{margin:0;width:1280px;height:720px;overflow:hidden;position:relative;background:#000;font-family:F,sans-serif;color:#fff}
+canvas#c{position:absolute;inset:0;width:1280px;height:720px}.ui{position:absolute;inset:0;display:none}.ui>div{position:absolute}
+#cap{position:absolute;left:0;right:0;top:150px;text-align:center;font-size:64px;paint-order:stroke;-webkit-text-stroke:14px #120d20;line-height:1}
+#tit{position:absolute;inset:0;display:none;text-align:center}#tit b{position:absolute;left:0;right:0;top:215px;font-weight:400;font-size:132px;line-height:.95;color:#ffcf2e;paint-order:stroke;-webkit-text-stroke:26px #120d20}#tit i{position:absolute;left:0;right:0;top:500px;font-style:normal;font-size:44px;paint-order:stroke;-webkit-text-stroke:11px #120d20}
+.bb{position:absolute;width:300px;margin-left:-150px;text-align:center;paint-order:stroke;-webkit-text-stroke:5px #120d20;font-size:24px;line-height:1.08}.bb u{text-decoration:none;display:block;font-size:20px}.bb s{text-decoration:none;display:block;color:#46e070}
+#pr{position:absolute;display:none;background:#120d20e0;border-radius:14px;padding:10px 18px 10px 70px;font-size:22px;line-height:1.1}#pr small{display:block;font-size:16px;color:#cfc6ea}#pr em{position:absolute;left:12px;top:10px;width:46px;height:46px;border-radius:10px;display:grid;place-items:center;font-style:normal;font-size:26px;background:#fff;color:#120d20}
+#av{position:absolute;left:50%;top:100px;transform:translateX(-50%);background:#120d20e0;border:3px solid #46e070;border-radius:12px;padding:8px 22px;font-size:22px;display:none}
+#fl{position:absolute;inset:0;background:#fff;opacity:0}#vi{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,transparent 58%,#0a061a88)}
+</style><canvas id="c"></canvas><div id="vi"></div><div id="bbs"></div><div id="hud" class="ui"></div><div id="pan" class="ui"></div><div id="pr"><em>E</em>Atrapar<small>Perro Travieso</small></div><div id="av"></div><div id="cap"></div><div id="tit"><b>Jump for<br>Animals</b><i>8 mundos, 64 animales</i></div><div id="fl"></div>
+<script src="three.js"></script><script src="animales.js"></script><script src="motor.js"></script><script src="escenas.js"></script>

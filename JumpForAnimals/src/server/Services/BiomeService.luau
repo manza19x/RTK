@@ -38,12 +38,12 @@ end
 BiomeService.pieza = pieza
 
 -- Studs de verdad (geometría), repartidos en rejilla sobre una superficie redonda.
-local function studs(padre: Instance, centro: Vector3, radio: number, color: Color3, paso: number)
+local function studs(padre: Instance, centro: Vector3, radio: number, color: Color3, paso: number, libre: ((number, number) -> boolean)?)
 	local n = math.floor(radio / paso)
 	for i = -n, n do
 		for j = -n, n do
 			local x, z = i * paso, j * paso
-			if x * x + z * z < radio * radio then
+			if x * x + z * z < radio * radio and not (libre and libre(x, z)) then
 				pieza(padre, V(0.6, paso * 0.56, paso * 0.56), CF(centro + V(x, 0.2, z)) * A(0, 0, math.pi / 2), color, { nombre = "Stud", cilindro = true, sombra = false })
 			end
 		end
@@ -167,7 +167,13 @@ function BiomeService.iniciar()
 				pieza(f, V(390, 10, 390), CF(0, -5 - i * 0.03, 0) * A(0, i * math.pi / 6, 0), B.suelo, { nombre = "Suelo", solido = true })
 				pieza(f, V(360 - i * 80, 26, 360 - i * 80), CF(0, -23 - i * 24, 0) * A(0, i * 0.5, 0), B.roca:Lerp(Color3.new(), i * 0.1), { nombre = "Roca" })
 			end
-			studs(f, V(0, 0, 0), 112, B.suelo:Lerp(Color3.new(1, 1, 1), 0.1), 12)
+			studs(f, V(0, 0, 0), 112, B.suelo:Lerp(Color3.new(1, 1, 1), 0.1), 12, function(x, z)
+				-- sin studs encima de la plaza ni de los caminos
+				local r = math.sqrt(x * x + z * z)
+				local paso = math.pi * 2 / Config.Bases.cantidad
+				local desvio = (math.atan2(x, z) + paso / 2) % paso - paso / 2
+				return r < 22 or math.abs(math.sin(desvio)) * r < 10
+			end)
 			-- plaza de salto en el centro y un camino hasta cada base
 			for i = 0, 3 do
 				pieza(f, V(0.5, 34 - i * 8, 34 - i * 8), CF(0, 0.15 + i * 0.14, 0) * A(0, 0, math.pi / 2), ({ Color3.fromHex("ffffff"), Color3.fromHex("38a4ff"), Color3.fromHex("ffffff"), B.brillo })[i + 1], { nombre = "Plaza", cilindro = true, neon = i == 3 })
