@@ -169,22 +169,31 @@ function renderAt(t) {
   }
   if (t > EMP.tSplit) for (const k of EMP.khan) label(k.name, X(k.label[0]), Y(k.label[1]), k.label[2] || 24, clamp((t - EMP.tSplit - 1) / 1.2, 0, 1), '#fff');
   // eventos
+  const THUMB = Q.get('thumb') && EP.thumb;
   for (const e of EVT) {
-    if (t < e.t || t > e.end + 1) continue;
+    if (THUMB || t < e.t || t > e.end + 1) continue;
     const a = clamp((t - e.t) / 0.5, 0, 1) * clamp((e.end + 0.8 - t) / 0.8, 0, 1), lt = t - e.t;
     g.save(); g.globalAlpha = a; DRAW[e.type](e, lt, a, t); g.restore();
   }
   // año
   let yr = null;
   for (const k of YRK) if (t >= k.t0 - 0.01) yr = Math.round(lerp(k.a, k.b, ease((t - k.t0) / Math.max(0.1, (k.t1 - k.t0) * 0.85))));
-  if (yr !== null && t > (EP.yearFrom ? tOf(EP.yearFrom) : 0)) yearBox(yr, clamp((t - (EP.yearFrom ? tOf(EP.yearFrom) : 0)) / 1, 0, 1));
+  if (!THUMB && yr !== null && t > (EP.yearFrom ? tOf(EP.yearFrom) : 0)) yearBox(yr, clamp((t - (EP.yearFrom ? tOf(EP.yearFrom) : 0)) / 1, 0, 1));
   if (SUBS) { const s = TL.subs.find(s => t >= s.t && t < s.t + s.d); if (s) subtitle(s.text); }
   g.globalAlpha = 1; g.drawImage(VIG, 0, 0);
   g.globalAlpha = 0.03; g.fillStyle = g.createPattern(GRAIN, 'repeat'); g.translate((t * 977) % 256, (t * 613) % 256); g.fillRect(-256, -256, VW + 512, VH + 512); g.setTransform(1, 0, 0, 1, 0, 0);
+  if (Q.get('thumb') && EP.thumb) thumbOverlay(EP.thumb);
   // fundido de entrada y salida
   const fin = clamp(t / 1.2, 0, 1), fout = clamp((TL.total - t) / 1.5, 0, 1);
   if (fin < 1 || fout < 1) { g.globalAlpha = 1 - Math.min(fin, fout); g.fillStyle = '#000'; g.fillRect(0, 0, VW, VH); }
   g.globalAlpha = 1;
+}
+function thumbOverlay(T) { // miniatura: texto grande sobre el mapa
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+  const grd = g.createLinearGradient(0, 0, 0, VH); grd.addColorStop(0, 'rgba(0,0,0,.55)'); grd.addColorStop(0.45, 'rgba(0,0,0,0)'); g.fillStyle = grd; g.fillRect(0, 0, VW, VH);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  T.lines.forEach((l, i) => { g.font = `900 ${l.size}px Cinzel`; g.letterSpacing = '2px'; g.lineWidth = l.size * 0.2; g.strokeStyle = '#000'; g.strokeText(l.text, VW / 2, l.y); g.fillStyle = l.color || '#fff'; g.fillText(l.text, VW / 2, l.y); });
+  g.restore();
 }
 function label(text, x, y, size, a, col) {
   g.save(); g.globalAlpha = a; g.font = `700 ${size}px Cinzel`; g.letterSpacing = (size * 0.18) + 'px'; g.textAlign = 'center'; g.textBaseline = 'middle';

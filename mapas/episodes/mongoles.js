@@ -13,6 +13,7 @@ const EP = {
   // cómo debe leerlos la voz (los subtítulos conservan la grafía normal)
   say: { Zhongdu: 'Chongdú', Xiangyang: 'Siangián', Hangzhou: 'Jangchóu', 'Kara Khitai': 'Kara Kitái', Jebe: 'Yebe', Yamen: 'Yámen' },
   yearFrom: ['s2', 0],
+  thumb: { lines: [{ text: '¿CÓMO LO LOGRARON?', size: 120, y: 150, color: '#ffcf4a' }, { text: 'EL IMPERIO MÁS GRANDE', size: 96, y: 880 }, { text: 'DE LA HISTORIA', size: 96, y: 990 }] },
   intensity: { s1: 0.25, s2: 0.3, s3: 0.4, s4: 0.55, s5: 0.45, s6: 0.8, s7: 0.7, s8: 0.5, s9: 0.85, s10: 0.8, s11: 0.75, s12: 0.6, s13: 0.5, s14: 0.4, s15: 0.2 },
   scenes: [
     { id: 's1', cam: [106, 46, 70, 0.1], cams: [[0.05, 104, 46, 48, 14]],
