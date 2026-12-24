@@ -3,6 +3,8 @@
 -- atraviesa islas al subir, limita la caída y pone efectos.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
 local HeightMap = require(RS.Shared.HeightMap)
@@ -13,6 +15,7 @@ local Jump = {}
 Jump.destino = 0 -- 0 = lo más alto posible; 1..8 = parar en ese bioma
 Jump.ajustes = { efectos = true, camara = true }
 Jump.altura = 0 -- altura del marcador, para la interfaz
+Jump.alRecord = function(_altura: number) end
 
 local PIES = 3
 -- Fuerza de salto necesaria. Función pura: se prueba fuera de Studio.
@@ -61,6 +64,24 @@ local function emisor(padre: Instance, color: Color3, n: number): ParticleEmitte
 	return e
 end
 
+-- Onda que se expande en el suelo al despegar y al aterrizar.
+local function onda(pos: Vector3, color: Color3, radio: number)
+	if not Jump.ajustes.efectos then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Cylinder
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Size = Vector3.new(0.4, 3, 3)
+	p.Transparency = 0.25
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.pi / 2)
+	p.Parent = workspace
+	TweenService:Create(p, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.1, radio * 2, radio * 2), Transparency = 1 }):Play()
+	Debris:AddItem(p, 0.6)
+end
+
 local function preparar(c: Model)
 	local hum = c:WaitForChild("Humanoid") :: Humanoid
 	local raiz = c:WaitForChild("HumanoidRootPart") :: BasePart
@@ -86,7 +107,20 @@ local function preparar(c: Model)
 	estela.LightEmission = 0.7
 	estela.Transparency = NumberSequence.new(0.25, 1)
 	estela.Enabled = false
+	estela.WidthScale = NumberSequence.new(1, 0.1)
 	estela.Parent = raiz
+	-- segunda estela, ancha y suave, para los saltos muy rápidos
+	local b0, b1 = Instance.new("Attachment"), Instance.new("Attachment")
+	b0.Position, b1.Position = Vector3.new(0, 1, -1.8), Vector3.new(0, 1, 1.8)
+	b0.Parent, b1.Parent = raiz, raiz
+	local estela2 = Instance.new("Trail")
+	estela2.Attachment0, estela2.Attachment1 = b0, b1
+	estela2.Lifetime = 0.9
+	estela2.LightEmission = 1
+	estela2.Transparency = NumberSequence.new(0.6, 1)
+	estela2.WidthScale = NumberSequence.new(1, 0)
+	estela2.Enabled = false
+	estela2.Parent = raiz
 	local polvo = emisor(suelo, Color3.new(1, 1, 1), 26)
 
 	-- círculo que marca dónde vas a caer
@@ -101,17 +135,24 @@ local function preparar(c: Model)
 	rayo.FilterDescendantsInstances = { c }
 
 	local caida, sacudida = 0, 0
+	local recordAntes, subiendo = 0, false
 	hum.StateChanged:Connect(function(_, nuevo)
 		if nuevo == Enum.HumanoidStateType.Jumping then
 			Sonidos.tocar("salto", 0.9 + math.min(0.6, hum.JumpPower / 1500))
+			subiendo = true
+			recordAntes = (jugador:GetAttribute("Record") or 0) :: number
+			local pies = raiz.Position - Vector3.new(0, PIES - 0.3, 0)
+			onda(pies, Config.Biomas[HeightMap.biomaEn(pies.Y)].brillo, 5 + hum.JumpPower / 70)
 			if Jump.ajustes.efectos then
-				polvo:Emit(18)
+				polvo.Color = ColorSequence.new(Config.Biomas[HeightMap.biomaEn(pies.Y)].brillo, Color3.new(1, 1, 1))
+				polvo:Emit(18 + math.floor(hum.JumpPower / 25))
 			end
 		elseif nuevo == Enum.HumanoidStateType.Landed then
 			local f = math.clamp(caida / Config.Salto.caidaMax, 0, 1)
 			if f > 0.25 then
 				Sonidos.tocar("caer", 1.3 - f * 0.5)
 				sacudida = f
+				onda(raiz.Position - Vector3.new(0, PIES - 0.3, 0), Color3.new(1, 1, 1), 6 + f * 12)
 				if Jump.ajustes.efectos then
 					polvo:Emit(math.floor(15 + f * 45))
 				end
@@ -137,6 +178,18 @@ local function preparar(c: Model)
 		if vel.Y < -Config.Salto.caidaMax then
 			raiz.AssemblyLinearVelocity = Vector3.new(vel.X, -Config.Salto.caidaMax, vel.Z)
 		end
+		if subiendo and vel.Y <= 0 and not enSuelo then
+			-- punto más alto del salto
+			subiendo = false
+			local alto = HeightMap.aMarcador(math.max(0, raiz.Position.Y - PIES))
+			if alto > recordAntes * 1.02 and alto > 100 then
+				Jump.alRecord(alto)
+				if Jump.ajustes.efectos then
+					polvo.Color = ColorSequence.new(Color3.fromHex("ffd23f"), Color3.new(1, 1, 1))
+					polvo:Emit(70)
+				end
+			end
+		end
 		if vel.Y < -20 then
 			caida = -vel.Y
 		end
@@ -148,8 +201,10 @@ local function preparar(c: Model)
 		local v = math.abs(raiz.AssemblyLinearVelocity.Y)
 		local brillo = Config.Biomas[HeightMap.biomaEn(y)].brillo
 		estela.Color = ColorSequence.new(brillo)
-		estela.Enabled = Jump.ajustes.efectos and v > 110
-		cam.FieldOfView += ((if Jump.ajustes.camara then 70 + math.min(24, v / 28) else 70) - cam.FieldOfView) * math.min(1, dt * 5)
+		estela.Enabled = Jump.ajustes.efectos and v > 90
+		estela2.Color = ColorSequence.new(Color3.new(1, 1, 1), brillo)
+		estela2.Enabled = Jump.ajustes.efectos and v > 260
+		cam.FieldOfView += ((if Jump.ajustes.camara then 70 + math.min(30, v / 24) else 70) - cam.FieldOfView) * math.min(1, dt * 4)
 		sacudida = math.max(0, sacudida - dt * 2.6)
 		local t = os.clock()
 		hum.CameraOffset = if Jump.ajustes.camara and sacudida > 0 then Vector3.new(math.sin(t * 61), math.sin(t * 73), 0) * sacudida * 0.6 else Vector3.zero

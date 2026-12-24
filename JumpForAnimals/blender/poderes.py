@@ -24,7 +24,23 @@ def mayor(a, g):
     return max(c, key=lambda p: p["size"][0] * p["size"][1] * p["size"][2]) if c else None
 
 
+def adorable(a):
+    """Zonas 1 a 4: cabeza más grande y mejillas. Se escala todo el grupo alrededor del cuello."""
+    if a.biome > 4 or "Head" not in a.pivots or a.id in ("Esfinge", "Narval", "Cocodrilo", "Escorpion"):
+        return
+    k, pv = {1: 1.2, 2: 1.14, 3: 1.12, 4: 1.12}[a.biome], a.pivots["Head"]
+    for p in a.parts:
+        if p["g"] == "Head" or (p["g"] == "Extra" and a.id in ("Foca", "BuhoNival")):
+            p["pos"] = tuple(pv[i] + (p["pos"][i] - pv[i]) * k for i in range(3))
+            p["size"] = tuple(v * k for v in p["size"])
+    for p in [p for p in a.parts if p["ojo"] == "blanco" and p["g"] == "Head"]:
+        w, h, _ = p["size"]
+        x, y, z = p["pos"]
+        a.b("Head", (w * .8, h * .3, .1), (x + (w * .35 if x > 0 else -w * .35), y - h * .82, z - .02), "#ff8fa8")
+
+
 def mejorar(a):
+    adorable(a)
     arm, bor, luz, cue = TEMA[a.biome]
     n = a.rarity + (a.biome - 1) * 0.6            # nivel de poder
     base = list(a.parts)

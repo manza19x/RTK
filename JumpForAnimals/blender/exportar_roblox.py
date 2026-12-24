@@ -47,9 +47,9 @@ def parte(p, e, o):
     caras = "".join(f'<token name="{c}Surface">{sup}</token>' for c in ("Top", "Front", "Back", "Left", "Right", "Bottom"))
     cf = "".join(f"<{k}>{f(v)}</{k}>" for k, v in zip("X Y Z R00 R01 R02 R10 R11 R12 R20 R21 R22".split(), pos + R[0] + R[1] + R[2]))
     sx = "".join(f"<{k}>{f(max(.05, v * e))}</{k}>" for k, v in zip("XYZ", sz))
-    nombre = "Stud" if stud else "Brillo" if p["neon"] else "Pieza"
+    nombre = {"blanco": "Ojo", "iris": "Iris", "brillo": "Destello"}.get(p.get("ojo")) or ("Stud" if stud else "Brillo" if p["neon"] else "Pieza")
     return item("Part", s("Name", nombre) + '<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool>'
-                f'<bool name="CastShadow">{"false" if stud or p["neon"] else "true"}</bool><CoordinateFrame name="CFrame">{cf}</CoordinateFrame>'
+                f'<bool name="CastShadow">{"false" if stud or p["neon"] or min(p["size"]) * e < .5 else "true"}</bool><CoordinateFrame name="CFrame">{cf}</CoordinateFrame>'
                 f'<Color3uint8 name="Color3uint8">{0xFF000000 | int(col, 16)}</Color3uint8><token name="Material">{288 if p["neon"] else 256}</token>'
                 f'<token name="shape">{2 if stud else 1}</token>{caras}<Vector3 name="size">{sx}</Vector3>')
 

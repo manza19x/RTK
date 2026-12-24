@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
 local Economy = require(RS.Shared.Economy)
+local Format = require(RS.Shared.Format)
 local Remotes = require(RS.Shared.Remotes)
 local S = script.Services
 local DataService = require(S.DataService)
@@ -15,6 +16,10 @@ local RebirthService = require(S.RebirthService)
 local JumpService = require(S.JumpService)
 local AnimalService = require(S.AnimalService)
 local SpawnService = require(S.SpawnService)
+local MissionService = require(S.MissionService)
+local AchievementService = require(S.AchievementService)
+local WeatherService = require(S.WeatherService)
+local LeaderboardService = require(S.LeaderboardService)
 
 local function dinero(j: Player, p: any)
 	j:SetAttribute("Dinero", p.dinero)
@@ -29,7 +34,10 @@ local function publicar(j: Player)
 	dinero(j, p)
 	JumpService.publicar(j, p)
 	BaseService.refrescar(j, p)
+	BaseService.actualizarCartel(j, "$" .. Format.corto(EconomyService.porSegundo(p)) .. "/s")
 	j:SetAttribute("PorSegundo", EconomyService.porSegundo(p))
+	j:SetAttribute("Titulo", p.titulo)
+	j:SetAttribute("Record", p.record)
 	local ls = j:FindFirstChild("leaderstats") :: any
 	if ls then
 		ls.Rebirths.Value = p.rebirths
@@ -40,10 +48,58 @@ local function publicar(j: Player)
 	end
 	Remotes.Estado:FireClient(j, {
 		salto = p.salto, espacios = p.espacios, nivelBase = p.nivelBase, rebirths = p.rebirths, mochila = p.mochila,
-		colocados = p.colocados, indice = p.indice, ajustes = p.ajustes, capturas = p.capturas, multiplicador = Economy.multiplicador(p),
+		colocados = p.colocados, indice = p.indice, ajustes = p.ajustes, capturas = p.capturas, multiplicador = Economy.multiplicador(p) * WeatherService.ingreso(),
+		estrellas = p.estrellas, mutantes = p.mutantes, fusiones = p.fusiones, completadas = p.completadas, tutorial = p.tutorial,
+		logros = p.logros, titulos = p.titulos, titulo = p.titulo, biomas = p.biomas, decor = p.decor, misiones = p.misiones, record = p.record,
 	})
 end
 AnimalService.alCambiar = publicar
+
+-- Suma avance de misión y avisa si se completa.
+local function mision(j: Player, p: any, id: string, n: number)
+	MissionService.renovar(p, j.UserId, MissionService.hoy())
+	local lista = MissionService.avanzar(p, id, n)
+	if lista then
+		Remotes.Aviso:FireClient(j, "Misión lista: " .. lista, "raro")
+		publicar(j)
+	end
+end
+
+local function tutorial(p: any, paso: number)
+	if p.tutorial == paso then
+		p.tutorial = paso + 1
+	end
+end
+
+AnimalService.alCapturar = function(j: Player, clave: string)
+	local p = DataService.get(j)
+	local a, m = Economy.leer(clave)
+	if not p or not a then
+		return
+	end
+	mision(j, p, "capturar", 1)
+	if a.rareza >= 4 then
+		mision(j, p, "raros", 1)
+	end
+	if m then
+		mision(j, p, "mutante", 1)
+	end
+	if WeatherService.actual then
+		mision(j, p, "clima", 1)
+	end
+	tutorial(p, 0)
+end
+
+JumpService.alSubir = function(j: Player, studs: number)
+	local p = DataService.get(j)
+	if p then
+		mision(j, p, "subir", studs)
+		if p.tutorial == 3 and studs > 0 and p.salto > 0 then
+			p.tutorial = 4
+			publicar(j)
+		end
+	end
+end
 
 local ultimoCobro: { [Player]: number } = {}
 BaseService.alCobrar = function(j: Player)
@@ -56,6 +112,11 @@ BaseService.alCobrar = function(j: Player)
 	if v > 0 then
 		dinero(j, p)
 		Remotes.Efecto:FireClient(j, "cobro", v)
+		mision(j, p, "cobrar", 1)
+		if p.tutorial == 1 then
+			p.tutorial = 2
+			publicar(j)
+		end
 	end
 end
 
@@ -65,11 +126,15 @@ function Acciones.listo(j)
 	publicar(j)
 	return true
 end
-function Acciones.salto(_, p, n)
+function Acciones.salto(j, p, n)
 	if n ~= 1 and n ~= 10 then
 		return false
 	end
 	local k = EconomyService.subirSalto(p, n)
+	if k > 0 then
+		tutorial(p, 2)
+		mision(j, p, "salto", k)
+	end
 	return k > 0, if k > 0 then "Salto +" .. k else "Te falta dinero."
 end
 function Acciones.ampliar(_, p)
@@ -81,7 +146,7 @@ function Acciones.base(_, p)
 	return ok, m or "¡Base mejorada!"
 end
 function Acciones.colocar(_, p, id)
-	if type(id) ~= "string" or not Economy.PorId[id] then
+	if not Economy.leer(id) then
 		return false
 	end
 	return InventoryService.colocar(p, id)
@@ -97,7 +162,7 @@ function Acciones.mejores(_, p)
 	return true, "Pusiste tus mejores animales."
 end
 function Acciones.vender(_, p, id)
-	if type(id) ~= "string" or not Economy.PorId[id] then
+	if not Economy.leer(id) then
 		return false
 	end
 	return InventoryService.vender(p, id) > 0
@@ -105,6 +170,58 @@ end
 function Acciones.repetidos(_, p)
 	local n = InventoryService.venderRepetidos(p)
 	return n > 0, if n > 0 then "Vendiste " .. n .. " repetidos." else "No tienes repetidos en la mochila."
+end
+function Acciones.fusionar(j, p, id)
+	if not Economy.leer(id) then
+		return false
+	end
+	local ok, m = InventoryService.fusionar(p, id)
+	if ok then
+		mision(j, p, "fusion", 1)
+	end
+	return ok, m
+end
+function Acciones.cobrar(j)
+	-- mismo cobro que la placa, para mando y móvil: hay que estar en la base
+	if not BaseService.enCasa(j) then
+		return false, "Vuelve a tu base para cobrar."
+	end
+	BaseService.alCobrar(j)
+	return true
+end
+function Acciones.mision(_, p, i)
+	if type(i) ~= "number" or i % 1 ~= 0 then
+		return false
+	end
+	return MissionService.reclamar(p, i, EconomyService.porSegundo(p))
+end
+function Acciones.logro(_, p, id)
+	if type(id) ~= "string" then
+		return false
+	end
+	return AchievementService.reclamar(p, id)
+end
+function Acciones.bioma(_, p, b)
+	if type(b) ~= "number" then
+		return false
+	end
+	return AchievementService.reclamarBioma(p, b)
+end
+function Acciones.titulo(_, p, t)
+	if type(t) ~= "string" then
+		return false
+	end
+	return AchievementService.titulo(p, t)
+end
+function Acciones.decorar(_, p, id)
+	if type(id) ~= "string" then
+		return false
+	end
+	return AchievementService.decorar(p, id)
+end
+function Acciones.saltarTutorial(_, p)
+	p.tutorial = 4
+	return true
 end
 function Acciones.renacer(j, p)
 	local ok, m = RebirthService.renacer(p)
@@ -173,7 +290,7 @@ local function entrar(j: Player)
 		v.Parent = ls
 	end
 	ls.Parent = j
-	j:SetAttribute("Record", p.record)
+	MissionService.renovar(p, j.UserId, MissionService.hoy())
 	local function personaje(c: Model)
 		c:WaitForChild("HumanoidRootPart", 10)
 		task.wait()
@@ -188,15 +305,19 @@ end
 
 local mundo = BiomeService.iniciar()
 BaseService.iniciar(mundo)
+LeaderboardService.construir(mundo, BiomeService.Tableros)
 DataService.iniciar()
 SpawnService.iniciar(BiomeService.Puntos)
 JumpService.iniciar()
+WeatherService.iniciar()
+LeaderboardService.iniciar()
 
 Players.PlayerAdded:Connect(entrar)
 for _, j in Players:GetPlayers() do
 	task.spawn(entrar, j)
 end
 Players.PlayerRemoving:Connect(function(j)
+	task.spawn(LeaderboardService.subir, j)
 	BaseService.liberar(j)
 	JumpService.olvidar(j)
 	fichas[j], ultimoCobro[j] = nil, nil
@@ -211,6 +332,10 @@ task.spawn(function()
 			if p then
 				EconomyService.producir(p, dt)
 				dinero(j, p)
+				j:SetAttribute("PorSegundo", EconomyService.porSegundo(p))
+				if MissionService.renovar(p, j.UserId, MissionService.hoy()) then
+					publicar(j)
+				end
 			end
 		end
 	end

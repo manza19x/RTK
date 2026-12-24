@@ -15,10 +15,59 @@ for _, a in lista :: { Animal } do
 	Economy.PorBioma[a.bioma][a.rareza] = a
 end
 
-function Economy.ingreso(id: string): number
-	local a = Economy.PorId[id]
-	local e = Config.Especiales[id]
-	return e and e.ingreso or Config.Biomas[a.bioma].ingreso * Config.Rarezas[a.rareza].mult
+Economy.Mutacion = {} :: { [string]: any }
+for i, m in Config.Mutaciones do
+	Economy.Mutacion[m.id] = { orden = i, id = m.id, nombre = m.nombre, mult = m.mult, color = m.color, prob = m.prob }
+end
+
+-- Una clave es "Perro" o "Perro#Golden". Devuelve (animal, mutación) o nil si no existe.
+function Economy.leer(clave: any): (Animal?, any?)
+	if type(clave) ~= "string" then
+		return nil, nil
+	end
+	local id, mut = string.match(clave, "^([%w]+)#?(%w*)$")
+	local a = id and Economy.PorId[id]
+	if not a or (mut ~= "" and not Economy.Mutacion[mut]) or (mut == "" and string.find(clave, "#")) then
+		return nil, nil
+	end
+	return a, if mut ~= "" then Economy.Mutacion[mut] else nil
+end
+
+function Economy.clave(id: string, mutacion: string?): string
+	return if mutacion then id .. "#" .. mutacion else id
+end
+
+-- Clave que sale al fusionar, o nil si ya es Galaxy.
+function Economy.siguiente(clave: string): string?
+	local a, m = Economy.leer(clave)
+	local s = Config.Mutaciones[(if m then m.orden else 0) + 1]
+	return if a and s then Economy.clave(a.id, s.id) else nil
+end
+
+-- azar en [0,1). factores: multiplicador de probabilidad por mutación (clima).
+function Economy.mutar(azar: number, factores: { [string]: number }?): string?
+	local x = azar * 100
+	for i = #Config.Mutaciones, 1, -1 do
+		local m = Config.Mutaciones[i]
+		local p = m.prob * (factores and factores[m.id] or 1)
+		if x < p then
+			return m.id
+		end
+		x -= p
+	end
+	return nil
+end
+
+function Economy.ingreso(clave: string): number
+	local a, m = Economy.leer(clave)
+	assert(a, "animal desconocido")
+	local e = Config.Especiales[a.id]
+	return (e and e.ingreso or Config.Biomas[a.bioma].ingreso * Config.Rarezas[a.rareza].mult) * (if m then m.mult else 1)
+end
+
+function Economy.nombre(clave: string): string
+	local a, m = Economy.leer(clave)
+	return if not a then "?" elseif m then a.nombre .. " " .. m.nombre else a.nombre
 end
 
 function Economy.peso(id: string): number
@@ -68,6 +117,15 @@ end
 
 function Economy.nivelRebirth(rebirths: number): number
 	return math.min(70, Config.Rebirth.nivelInicio + rebirths * Config.Rebirth.nivelExtra)
+end
+
+function Economy.biomaCompleto(indice: { [string]: boolean }, bioma: number): boolean
+	for _, a in Economy.PorBioma[bioma] do
+		if indice[a.id] ~= true then
+			return false
+		end
+	end
+	return true
 end
 
 function Economy.biomasCompletos(indice: { [string]: boolean }): number

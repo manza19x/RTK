@@ -49,8 +49,9 @@ class Animal:
         self.m(g, (w, s * 1.2, 0.12), (x, y, z - 0.03), white)
         self._ojo = "iris"
         self.m(g, (w * 0.58, s * 0.8, 0.12), (x - w * 0.1, y - s * 0.08, z - 0.09), iris)
-        self._ojo = ""
+        self._ojo = "brillo"
         self.m(g, (w * 0.22, s * 0.25, 0.08), (x - w * 0.02, y + s * 0.2, z - 0.15), "#ffffff")
+        self._ojo = ""
         lid = lid or "#2a2230"
         if mood == "angry":
             self.m(g, (w * 1.35, s * 0.28, 0.24), (x, y + s * 0.62, z - 0.1), lid, (0, 0, -20))

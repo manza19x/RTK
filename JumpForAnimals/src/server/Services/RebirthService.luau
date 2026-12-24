@@ -1,6 +1,6 @@
 --!strict
 -- Renacer: vuelve a empezar el salto y el dinero a cambio de un multiplicador para siempre.
--- Los animales, la base y el índice se conservan.
+-- Los animales, la base, el índice, las estrellas y los títulos se conservan.
 local Economy = require(game:GetService("ReplicatedStorage").Shared.Economy)
 local RebirthService = {}
 

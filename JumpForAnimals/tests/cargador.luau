@@ -7,6 +7,9 @@ local function cargar(ruta, servicios)
 	if cache[ruta] then
 		return cache[ruta]
 	end
+	if string.find(ruta, "WeatherService") then
+		return { ingreso = function() return 1 end }
+	end
 	local dir = string.match(ruta, "^(.*)/[^/]+$")
 	local nodo = function(d)
 		return setmetatable({}, { __index = function(_, k)

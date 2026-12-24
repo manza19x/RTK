@@ -66,4 +66,81 @@ Config.BonusBioma = 0.1 -- por completar 8/8 de un bioma
 Config.Aparicion = { reaparece = { 6, 14 }, dura = { 60, 110 }, suerteAltura = 0.35, puntosIsla = 5, islotes = 6, anuncioDesde = 7 }
 Config.Bases = { cantidad = 8, radio = 165, ancho = 62, fondo = 58 }
 
+-- Mutaciones: se guardan junto al animal como "Perro#Golden". prob = % al aparecer. mult = ingresos.
+Config.Mutaciones = {
+	{ id = "Golden", nombre = "Golden", prob = 2, mult = 2, color = c("ffc62e") },
+	{ id = "Diamond", nombre = "Diamond", prob = 0.6, mult = 4, color = c("7fe9ff") },
+	{ id = "Rainbow", nombre = "Rainbow", prob = 0.15, mult = 8, color = c("ff6fd0") },
+	{ id = "Galaxy", nombre = "Galaxy", prob = 0.03, mult = 20, color = c("9b6bff") },
+}
+Config.Fusion = { cantidad = 4 } -- 4 iguales en la mochila = 1 con la mutación siguiente
+
+-- Clima de todo el servidor. mut = multiplica la probabilidad de mutación; suerte = empuja a rarezas altas.
+Config.Clima = {
+	pausa = { 200, 320 }, dura = 100,
+	tipos = {
+		{ id = "lluvia", nombre = "Lluvia dorada", texto = "Más animales Golden", color = c("ffc62e"), peso = 34, mut = { Golden = 10 }, suerte = 0, ingreso = 1 },
+		{ id = "arcoiris", nombre = "Arcoíris", texto = "Más Diamond y Rainbow", color = c("ff6fd0"), peso = 20, mut = { Diamond = 10, Rainbow = 14 }, suerte = 0, ingreso = 1 },
+		{ id = "viento", nombre = "Viento de la fortuna", texto = "Más animales raros", color = c("7dffb0"), peso = 26, mut = {}, suerte = 0.9, ingreso = 1 },
+		{ id = "sol", nombre = "Sol radiante", texto = "Tus animales ganan x2", color = c("ffe66b"), peso = 14, mut = {}, suerte = 0, ingreso = 2 },
+		{ id = "estrellas", nombre = "Lluvia de estrellas", texto = "Más animales Galaxy", color = c("9b6bff"), peso = 6, mut = { Galaxy = 30 }, suerte = 0.5, ingreso = 1 },
+	},
+}
+-- Estampida: un bioma al que pueda llegar alguien recibe solo animales de esta rareza o más.
+Config.Estampida = { cada = { 420, 600 }, dura = 60, rarezaMin = 4 }
+
+-- Las estrellas solo se consiguen jugando: misiones, logros y biomas completos.
+Config.Misiones = {
+	porDia = 3,
+	lista = {
+		{ id = "capturar", texto = "Atrapa %s animales", metas = { 15, 25, 40 }, estrellas = 4 },
+		{ id = "raros", texto = "Atrapa %s animales Epic o mejores", metas = { 2, 3, 5 }, estrellas = 6 },
+		{ id = "cobrar", texto = "Cobra en tu base %s veces", metas = { 8, 12, 20 }, estrellas = 3 },
+		{ id = "salto", texto = "Sube %s niveles de salto", metas = { 5, 8, 12 }, estrellas = 4 },
+		{ id = "subir", texto = "Sube %s studs en total", metas = { 5000, 20000, 60000 }, estrellas = 4 },
+		{ id = "fusion", texto = "Fusiona animales %s veces", metas = { 1, 2, 3 }, estrellas = 6 },
+		{ id = "mutante", texto = "Atrapa %s animales con mutación", metas = { 1, 2, 3 }, estrellas = 7 },
+		{ id = "clima", texto = "Atrapa %s animales durante un clima especial", metas = { 5, 8, 12 }, estrellas = 5 },
+	},
+}
+
+-- dato: contador del perfil que se compara con la meta. titulo: se desbloquea al reclamarlo.
+Config.Logros = {
+	{ id = "cap1", nombre = "Primeros amigos", texto = "Atrapa 10 animales", dato = "capturas", meta = 10, estrellas = 5 },
+	{ id = "cap2", nombre = "Cuidador", texto = "Atrapa 100 animales", dato = "capturas", meta = 100, estrellas = 10, titulo = "Cuidador" },
+	{ id = "cap3", nombre = "Domador legendario", texto = "Atrapa 1.000 animales", dato = "capturas", meta = 1000, estrellas = 30, titulo = "Domador" },
+	{ id = "alt1", nombre = "Entre lianas", texto = "Llega a la Jungla", dato = "record", meta = 500, estrellas = 5 },
+	{ id = "alt2", nombre = "Tocar las nubes", texto = "Llega al Cielo", dato = "record", meta = 15000, estrellas = 15, titulo = "Tocanubes" },
+	{ id = "alt3", nombre = "Astronauta", texto = "Llega al Espacio", dato = "record", meta = 50000, estrellas = 25, titulo = "Astronauta" },
+	{ id = "alt4", nombre = "Más allá", texto = "Llega a la Dimensión Secreta", dato = "record", meta = 100000, estrellas = 40, titulo = "Viajero Secreto" },
+	{ id = "ind1", nombre = "Explorador", texto = "Descubre 16 animales", dato = "indice", meta = 16, estrellas = 10 },
+	{ id = "ind2", nombre = "Enciclopedia", texto = "Descubre 40 animales", dato = "indice", meta = 40, estrellas = 25, titulo = "Enciclopedia" },
+	{ id = "ind3", nombre = "Colección total", texto = "Descubre los 64 animales", dato = "indice", meta = 64, estrellas = 100, titulo = "Leyenda Animal" },
+	{ id = "mut1", nombre = "Algo brilla", texto = "Consigue 1 animal con mutación", dato = "mutantes", meta = 1, estrellas = 5 },
+	{ id = "mut2", nombre = "Brillo infinito", texto = "Consigue 25 animales con mutación", dato = "mutantes", meta = 25, estrellas = 25, titulo = "Brillante" },
+	{ id = "fus1", nombre = "Alquimista", texto = "Fusiona 10 veces", dato = "fusiones", meta = 10, estrellas = 15, titulo = "Alquimista" },
+	{ id = "ren1", nombre = "Volver a empezar", texto = "Renace 1 vez", dato = "rebirths", meta = 1, estrellas = 10 },
+	{ id = "ren2", nombre = "Eterno", texto = "Renace 5 veces", dato = "rebirths", meta = 5, estrellas = 40, titulo = "Eterno" },
+	{ id = "mis1", nombre = "Constante", texto = "Completa 15 misiones", dato = "completadas", meta = 15, estrellas = 30, titulo = "Constante" },
+}
+
+-- Al completar 8/8 de un bioma: estrellas, título y el +10 % de dinero que ya existía.
+Config.PremioBioma = {
+	{ estrellas = 10, titulo = "Guardián de la Pradera" }, { estrellas = 15, titulo = "Rey de la Jungla" },
+	{ estrellas = 20, titulo = "Faraón" }, { estrellas = 25, titulo = "Corazón de Hielo" },
+	{ estrellas = 30, titulo = "Guardián del Cielo" }, { estrellas = 40, titulo = "Señor del Volcán" },
+	{ estrellas = 50, titulo = "Comandante Estelar" }, { estrellas = 80, titulo = "Amo del Vacío" },
+}
+
+-- Decoraciones de la base. Se compran una vez con estrellas y se pueden quitar y poner.
+Config.Decoraciones = {
+	{ id = "flores", nombre = "Jardín de flores", precio = 8 }, { id = "faroles", nombre = "Faroles", precio = 12 },
+	{ id = "fuente", nombre = "Fuente", precio = 20 }, { id = "cerezos", nombre = "Cerezos", precio = 25 },
+	{ id = "banderas", nombre = "Banderas", precio = 30 }, { id = "cristales", nombre = "Cristales mágicos", precio = 45 },
+	{ id = "estatua", nombre = "Estatua dorada", precio = 60 }, { id = "portal", nombre = "Portal cósmico", precio = 100 },
+}
+
+Config.Premio = { segundos = 240, minimo = 150 } -- dinero de una misión = segundos de tus ingresos
+Config.Paseo = { cerca = 20, velocidad = 5, pausa = { 2, 6 } }
+
 return Config

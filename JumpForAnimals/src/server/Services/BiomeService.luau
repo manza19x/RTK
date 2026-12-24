@@ -1,155 +1,246 @@
 --!strict
--- Genera la torre completa de islas flotantes. Es procedural pero siempre sale igual (semilla fija).
+-- Coloca la torre: 8 biomas uno encima de otro, con sus islotes, monumentos y puntos de aparición.
+-- Las posiciones y alturas de las islas son las de la versión 1: la progresión del salto no cambia.
 local PhysicsService = game:GetService("PhysicsService")
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
+local Kit = require(script.Parent.Kit)
+local M = require(script.Parent.Monumentos)
 local BiomeService = {}
 
-export type Punto = { bioma: number, pos: Vector3, suerte: number }
+export type Punto = { bioma: number, pos: Vector3, suerte: number, radio: number }
 BiomeService.Puntos = {} :: { Punto }
+BiomeService.Centros = {} :: { Vector3 }
 
 local V, CF, A = Vector3.new, CFrame.new, CFrame.Angles
-local azar = Random.new(20261224)
+local azar, pieza = Kit.azar, Kit.pieza
+local NEGRO, BLANCO = Color3.new(), Color3.new(1, 1, 1)
 
-local function pieza(padre: Instance, tam: Vector3, cf: CFrame, color: Color3, o: any?): Part
-	local op = o or {}
-	local p = Instance.new("Part")
-	p.Name = op.nombre or "Pieza"
-	p.Size, p.CFrame, p.Color = tam, cf, color
-	p.Material = if op.neon then Enum.Material.Neon else Enum.Material.Plastic
-	p.Transparency = op.transp or 0
-	p.Anchored = true
-	p.CanCollide = op.solido == true
-	p.CanTouch = false
-	p.CanQuery = op.solido == true
-	p.CastShadow = op.sombra ~= false and not op.neon
-	if op.cilindro then
-		p.Shape = Enum.PartType.Cylinder
-	else
-		local s = if op.neon then Enum.SurfaceType.Smooth else Enum.SurfaceType.Studs
-		p.TopSurface, p.BottomSurface, p.LeftSurface, p.RightSurface, p.FrontSurface, p.BackSurface = s, s, s, s, s, s
-	end
-	if op.grupo then
-		p.CollisionGroup = op.grupo
-	end
-	p.Parent = padre
-	return p
-end
-BiomeService.pieza = pieza
-
--- Studs de verdad (geometría), repartidos en rejilla sobre una superficie redonda.
-local function studs(padre: Instance, centro: Vector3, radio: number, color: Color3, paso: number, libre: ((number, number) -> boolean)?)
-	local n = math.floor(radio / paso)
-	for i = -n, n do
-		for j = -n, n do
-			local x, z = i * paso, j * paso
-			if x * x + z * z < radio * radio and not (libre and libre(x, z)) then
-				pieza(padre, V(0.6, paso * 0.56, paso * 0.56), CF(centro + V(x, 0.2, z)) * A(0, 0, math.pi / 2), color, { nombre = "Stud", cilindro = true, sombra = false })
-			end
-		end
-	end
-end
-
-local function decorar(padre: Instance, b: number, p: Vector3, k: number)
-	local a = azar:NextNumber(0, 6.28)
-	local B = Config.Biomas[b]
-	local function x(tam: Vector3, dx: number, y: number, dz: number, col: string | Color3, rot: CFrame?, neon: boolean?)
-		pieza(padre, tam * k, CF(p) * A(0, a, 0) * CF(V(dx, y, dz) * k) * (rot or CF()), if type(col) == "string" then Color3.fromHex(col) else col, { neon = neon })
-	end
-	local v = azar:NextInteger(1, 3)
-	if b == 1 or b == 2 then
-		local h = if b == 2 then 9 else 5
-		x(V(1.4, h, 1.4), 0, h / 2, 0, "7a4a2a")
-		x(V(6, 3, 6), 0, h + 1, 0, if b == 1 then "4fae3a" else "1f7a44")
-		x(V(4.4, 2.6, 4.4), 0.5, h + 3.4, -0.4, if b == 1 then "7ad14a" else "2fa35a")
-		x(V(2.4, 1.8, 2.4), 0, h + 5.2, 0, if b == 1 then "a4e86a" else "49c878")
-		if b == 2 then
-			x(V(0.4, 5, 0.4), 2.7, h - 2, 1, "49c878")
-			x(V(0.4, 3.6, 0.4), -2.6, h - 1.4, -1.4, "49c878")
-		elseif v == 1 then
-			x(V(0.9, 0.9, 0.3), 1.6, h + 1.4, -3.1, "ff4d5e")
-		end
-	elseif b == 3 then
-		if v == 1 then
-			for i = 0, 4 do
-				x(V(12 - i * 2.4, 2, 12 - i * 2.4), 0, 1 + i * 2, 0, if i % 2 == 0 then "ffd27a" else "eebb5c")
-			end
-			x(V(1, 1, 1), 0, 11, 0, B.brillo, A(0.8, 0.8, 0), true)
-		else
-			x(V(1.8, 7, 1.8), 0, 3.5, 0, "3f9a4a")
-			x(V(2.6, 1.3, 1.3), 1.8, 3.4, 0, "3f9a4a")
-			x(V(1.3, 2.6, 1.3), 2.6, 5, 0, "4fb35c")
-			x(V(1.2, 0.8, 1.2), 0, 7.3, 0, "ff6fa5")
-		end
-	elseif b == 4 then
-		for i = 1, 3 do
-			x(V(1.8, 5 + i * 2.2, 1.8), (i - 2) * 2, 2 + i, (i % 2) * 1.4, if i == 2 then B.brillo else Color3.fromHex("e8fbff"), A(0, 0.8, (i - 2) * -0.3), i == 2)
-		end
-	elseif b == 5 then
-		if v == 1 then
-			for s = -1, 1, 2 do
-				x(V(1.8, 11, 1.8), s * 4, 5.5, 0, "fff0c8")
-				x(V(2.6, 0.8, 2.6), s * 4, 0.4, 0, "ffd45a")
-			end
-			x(V(11.5, 1.6, 2.8), 0, 11.8, 0, "ffd45a")
-		else
-			x(V(7, 2.6, 5), 0, 1.6, 0, "ffffff")
-			x(V(4.4, 2.4, 3.6), 0.8, 3.6, 0.4, "ffffff")
-		end
-	elseif b == 6 then
-		if v == 1 then
-			for i = 0, 3 do
-				x(V(11 - i * 2.4, 2.4, 11 - i * 2.4), 0, 1.2 + i * 2.4, 0, if i % 2 == 0 then "2b181d" else "4a2a2c")
-			end
-			x(V(3, 0.8, 3), 0, 9.8, 0, "ffb01f", nil, true)
-			x(V(1, 8, 0.5), 0.6, 5, -4.6, "ff5a14", A(-0.42, 0, 0), true)
-		else
-			x(V(1.4, 6, 1.4), 0, 2.6, 0, "2b181d", A(0.2, 0.6, 0.15))
-			x(V(1, 3.6, 1), 1.3, 1.6, 0.5, "ff7a14", A(-0.2, 0, -0.3), true)
-		end
-	elseif b == 7 then
-		local cols = { "ff4fe6", "38e1ff", "8f7bff" }
-		for i = 1, 3 do
-			x(V(1.3, 4 + i * 1.8, 1.3), (i - 2) * 1.7, 2 + i * 0.8, (i % 2) * 1.2, cols[i], A(0, 0.8, (i - 2) * -0.25), i < 3)
-		end
-	else
-		for i = 1, 4 do
-			x(V(2, 2, 2) * (1.2 - i * 0.15), (i % 2 - 0.5) * 3, 1.5 + i * 2.6, (i % 3 - 1) * 1.5, if i % 2 == 0 then "ff2fd0" else "2ffff0", A(i, i * 1.7, 0), true)
-		end
-		x(V(4, 5, 4), 0, 1, 0, "2b1248", A(0.2, 0.4, 0.1))
-	end
-end
-
-local function isla(padre: Instance, b: number, c: Vector3, radio: number, adornos: number)
+local function isla(padre: Instance, b: number, c: Vector3, radio: number): Model
 	local B = Config.Biomas[b]
 	local m = Instance.new("Model")
 	m.Name = "Isla"
+	-- lejos se ve una versión simplificada, y así el siguiente destino siempre está a la vista
+	m.LevelOfDetail = Enum.ModelLevelOfDetail.StreamingMesh
 	for i = 0, 2 do
-		-- tres cuadrados girados: silueta redondeada pero cuadrada. Desfase mínimo contra parpadeos.
 		pieza(m, V(radio * 1.5, 4, radio * 1.5), CF(c - V(0, 2 + i * 0.03, 0)) * A(0, i * math.pi / 6, 0), B.suelo, { nombre = "Suelo", solido = true, grupo = "Isla" })
 	end
 	for i = 0, 1 do
 		pieza(m, V(radio * 1.47, 0.7, radio * 1.47), CF(c - V(0, 4.3 + i * 0.03, 0)) * A(0, i * math.pi / 4 + 0.13, 0), B.brillo, { neon = true, nombre = "Borde" })
 	end
-	for i = 0, 2 do
-		pieza(m, V(radio * 1.44, radio * 0.1, radio * 1.44), CF(c - V(0, 4.62 + radio * 0.05 + i * 0.03, 0)) * A(0, i * math.pi / 6 + 0.13, 0), B.roca:Lerp(Color3.new(1, 1, 1), 0.06), { nombre = "Roca" })
+	-- acantilado en capas de tonos distintos, con salientes
+	local y, r = 4.6, radio * 1.03
+	for i = 1, 6 do
+		local h = radio * (if i == 1 then 0.09 else 0.14)
+		local tono = if i % 2 == 0 then B.roca:Lerp(BLANCO, 0.08) else B.roca:Lerp(NEGRO, i * 0.05)
+		for j = 0, if i == 1 then 2 else 0 do
+			pieza(m, V(r * 1.4, h, r * 1.36), CF(c - V(azar:NextNumber(-1.5, 1.5), y + h / 2 + j * 0.03, azar:NextNumber(-1.5, 1.5))) * A(0, i * 0.55 + j * math.pi / 6, 0), tono, { nombre = "Roca" })
+		end
+		if i > 1 and i < 5 then
+			for j = 0, 3 do
+				local a = i * 1.1 + j * 1.57
+				pieza(m, V(r * 0.3, h * 1.5, r * 0.26), CF(c + V(math.sin(a) * r * 0.66, -y - h * 0.6, math.cos(a) * r * 0.66)) * A(0, a, 0), tono:Lerp(BLANCO, 0.06), { nombre = "Roca" })
+			end
+		end
+		y += h * 0.95
+		r *= 0.76
 	end
-	local y, r = 4.6 + radio * 0.1, radio * 0.94
-	for i = 1, 4 do
-		local h = radio * 0.2
-		pieza(m, V(r * 1.3, h, r * 1.24), CF(c - V(azar:NextNumber(-2, 2), y + h / 2, azar:NextNumber(-2, 2))) * A(0, i * 0.7, 0), B.roca:Lerp(Color3.new(), (i - 1) * 0.09), { nombre = "Roca" })
-		y += h * 0.92
-		r *= 0.68
-	end
-	studs(m, c, radio * 0.78, B.suelo:Lerp(Color3.new(1, 1, 1), 0.08), if radio > 50 then 11 else 8)
-	for i = 1, adornos do
-		local a = i / adornos * 6.28 + azar:NextNumber(-0.2, 0.2)
-		decorar(m, b, c + V(math.sin(a) * radio * 0.74, 0, math.cos(a) * radio * 0.74), azar:NextNumber(0.9, 1.35) * (0.85 + b * 0.1))
-	end
+	Kit.studs(m, c, radio * 0.72, B.suelo:Lerp(BLANCO, 0.08), if radio > 50 then 13 else 9)
 	m.Parent = padre
+	return m
 end
 
-function BiomeService.iniciar()
+-- Lo que cuelga del borde: raíces, carámbanos, lava o agua que cae.
+local function colgantes(padre: Instance, b: number, c: Vector3, radio: number)
+	local B = Config.Biomas[b]
+	local p = Kit.obra(padre, "Colgantes", CF(c), 1)
+	local cols = { "4fae3a", "2fa35a", "e2b257", "d8f6ff", "ffffff", "ff5a14", "8f7bff", "2ffff0" }
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2 + 0.2
+		local l = 5 + (i * 7) % 11
+		local neon = b >= 6
+		p(V(if b == 4 then 1.8 else 1.1, l, 1.1), V(math.sin(a) * radio * 0.86, -4 - l / 2, math.cos(a) * radio * 0.86), cols[b], { neon = neon, transp = if b == 4 then 0.15 else 0 })
+	end
+	if b == 1 or b == 2 or b == 5 or b == 6 then
+		-- cascada (o lava) que cae desde el borde
+		local a = b * 1.9
+		local d = CF(V(math.sin(a) * radio * 0.9, 0, math.cos(a) * radio * 0.9)) * A(0, a, 0)
+		local q, m = Kit.obra(padre, if b == 6 then "Lava" else "Cascada", CF(c) * d, 1)
+		local agua = if b == 6 then "ff5a14" else "7fe0ff"
+		q(V(7, 0.8, 10), V(0, 0.3, -3), agua, { neon = b == 6, transp = if b == 6 then 0 else 0.2 })
+		q(V(7, 46, 1.2), V(0, -23, 2.4), agua, { neon = b == 6, transp = if b == 6 then 0 else 0.3 })
+		for i = -1, 1 do
+			q(V(0.9, 46, 0.6), V(i * 2.1, -23, 3.2), if b == 6 then "ffc22e" else "ffffff", { neon = b == 6, transp = 0.25 })
+		end
+		if b == 6 then
+			Kit.animar(m, "Lava", { Fase = 1 })
+		end
+	end
+	return B
+end
+
+local function detalles(padre: Instance, b: number, c: Vector3, radio: number, n: number, k: number, desde: number, evitar: { number }?)
+	local p = Kit.obra(padre, "Detalles", CF(c), k)
+	for i = 1, n do
+		local a = desde + i / n * math.pi * 2
+		local libre = true
+		for _, e in evitar or {} do
+			local d = math.abs((a - e + math.pi) % (math.pi * 2) - math.pi)
+			libre = libre and d > 0.42
+		end
+		if libre then
+			local r = radio * (0.76 + (i % 3) * 0.05) / k
+			M.detalle(p, b, math.sin(a) * r, math.cos(a) * r, (i * 3 + b) % 4 + 1)
+		end
+	end
+end
+
+local function pradera(f: Instance)
+	local B = Config.Biomas[1]
+	for i = 0, 2 do
+		pieza(f, V(390, 10, 390), CF(0, -5 - i * 0.03, 0) * A(0, i * math.pi / 6, 0), B.suelo, { nombre = "Suelo", solido = true })
+		pieza(f, V(376, 3, 376), CF(0, -11.6 - i * 0.03, 0) * A(0, i * math.pi / 6 + 0.13, 0), "8a5a36", { nombre = "Tierra" })
+	end
+	for i = 0, 4 do
+		pieza(f, V(350 - i * 62, 20, 344 - i * 62), CF(0, -22 - i * 18, 0) * A(0, i * 0.5, 0), B.roca:Lerp(NEGRO, i * 0.08), { nombre = "Roca" })
+	end
+	local porBase = math.pi * 2 / Config.Bases.cantidad
+	Kit.studs(f, V(0, 0, 0), 112, B.suelo:Lerp(BLANCO, 0.1), 13, function(x, z)
+		local r = math.sqrt(x * x + z * z)
+		local desvio = (math.atan2(x, z) + porBase / 2) % porBase - porBase / 2
+		-- sin studs sobre la plaza, los caminos ni los monumentos (que están entre caminos)
+		return r < 24 or math.abs(math.sin(desvio)) * r < 10 or (r > 56 and math.abs(desvio) > 0.16)
+	end)
+	-- plaza de salto y caminos
+	for i = 0, 3 do
+		pieza(f, V(0.5, 34 - i * 8, 34 - i * 8), CF(0, 0.15 + i * 0.14, 0) * A(0, 0, math.pi / 2), ({ BLANCO, Color3.fromHex("38a4ff"), BLANCO, B.brillo })[i + 1], { nombre = "Plaza", cilindro = true, neon = i == 3 })
+	end
+	for i = 0, 7 do
+		local a = i * porBase
+		for k = 0, 7 do
+			pieza(f, V(9 + (k % 2) * 2, 0.5, 15), A(0, a, 0) * CF((k % 3 - 1) * 0.8, 0.12 + (k % 2) * 0.05, 26 + k * 13.6), if k % 2 == 0 then "e8bd7a" else "dcab63", { nombre = "Camino" })
+		end
+		for _, r in { 44, 84, 124 } do -- farolas junto al camino
+			local p = Kit.obra(f, "Farola", A(0, a, 0) * CF(7.6, 0, r), 1)
+			p(V(1.6, 0.8, 1.6), V(0, 0.4, 0), "5d6a86")
+			p(V(0.7, 7, 0.7), V(0, 4, 0), "4b5670")
+			p(V(1.9, 2, 1.9), V(0, 8.2, 0), "ffe9a8", { neon = true })
+			p(V(2.6, 0.6, 2.6), V(0, 9.4, 0), "4b5670")
+		end
+	end
+	-- ocho sectores entre caminos, todos distintos
+	local function sector(i: number, r: number): CFrame
+		local a = (i + 0.5) * porBase
+		return CF(math.sin(a) * r, 0, math.cos(a) * r) * A(0, a, 0)
+	end
+	M.molino(f, sector(0, 84), 1.25)
+	M.lago(f, sector(1, 82), 1.3)
+	M.jardin(f, sector(2, 80), 1.25)
+	M.granja(f, sector(3, 86), 1.1)
+	M.molino(f, sector(5, 88), 0.95)
+	M.jardin(f, sector(6, 82), 1)
+	for _, i in { 4, 5, 6 } do
+		local p = Kit.obra(f, "Arboleda", sector(i, 84), 1.2)
+		for j = 0, if i == 4 then 6 else 3 do
+			local a = j * 2.4 + i
+			local r = 7 + j * 1.6 + (if i == 4 then 0 else 7)
+			M.arbol(p, math.sin(a) * r, math.cos(a) * r * 0.7, j % 2 + 1, 1)
+		end
+	end
+	-- borde exterior del mundo
+	local p = Kit.obra(f, "Bosque", CF(), 1.5)
+	for i = 0, 31 do
+		local a = i / 32 * math.pi * 2 + 0.05
+		local r = (218 + (i % 3) * 9) / 1.5
+		if math.abs(math.sin(a * 4)) > 0.45 then
+			M.detalle(p, 1, math.sin(a) * r, math.cos(a) * r, i % 4 + 1)
+		end
+	end
+	BiomeService.Tableros = sector(7, 80)
+end
+
+-- Tres monumentos entre los puntos de aparición y uno pequeño en el centro.
+local function monumentos(f: Instance, b: number, c: Vector3, R: number)
+	local function sitio(i: number, r: number): CFrame
+		local a = (i + 0.5) / Config.Aparicion.puntosIsla * math.pi * 2 + b
+		return CF(c + V(math.sin(a) * R * r, 0, math.cos(a) * R * r)) * A(0, a, 0)
+	end
+	local k = R / 52
+	-- plaza central y senderos hasta cada monumento
+	local B = Config.Biomas[b]
+	local losa = ({ "", "8a9a7c", "f7dc9c", "a9d8f0", "ffd45a", "6a4a3c", "8f7bff", "6a35a0" })[b]
+	for i = 0, 2 do
+		pieza(f, V(0.4, R * (0.34 - i * 0.09), R * (0.34 - i * 0.09)), CF(c + V(0, 0.12 + i * 0.12, 0)) * A(0, 0, math.pi / 2), if i % 2 == 0 then Color3.fromHex(losa) else B.suelo:Lerp(BLANCO, 0.35), { nombre = "Plaza", cilindro = true })
+	end
+	for _, i in { 0, 2, 4 } do
+		local a = (i + 0.5) / Config.Aparicion.puntosIsla * math.pi * 2 + b
+		for j = 0, 4 do
+			pieza(f, V(5.4 + (j % 2) * 1.4, 0.4, R * 0.075), CF(c) * A(0, a, 0) * CF((j % 3 - 1) * 0.9, 0.1 + (j % 2) * 0.05, R * (0.2 + j * 0.078)) * A(0, (j % 3 - 1) * 0.12, 0), Color3.fromHex(losa):Lerp(NEGRO, (j % 2) * 0.08), { nombre = "Sendero" })
+		end
+	end
+	-- matas, piedras y brillos repartidos en espiral
+	local q = Kit.obra(f, "Matas", CF(c), 1)
+	for i = 1, 40 do
+		local a, r = i * 2.4, R * (0.2 + (i / 40) * 0.62)
+		local x, z = math.sin(a) * r, math.cos(a) * r
+		local t = B.suelo:Lerp(if b >= 6 then B.brillo else NEGRO, if b >= 6 then 0.35 else 0.22)
+		if i % 4 == 0 then
+			q(V(2.2, 1.4, 1.8), V(x, 0.6, z), B.roca:Lerp(BLANCO, 0.12), { rot = A(0, a, 0) })
+		else
+			for s = -1, 1 do
+				q(V(0.35, 1.5 + (i % 3) * 0.4, 0.35), V(x + s * 0.5, 0.7, z), t, { rot = A(0, a, s * 0.4), neon = b >= 7 })
+			end
+		end
+	end
+	if b == 2 then
+		M.templo(f, sitio(0, 0.66), k)
+		M.ceiba(f, sitio(2, 0.68), k)
+		M.idolo(f, sitio(4, 0.68), k)
+	elseif b == 3 then
+		M.piramide(f, sitio(0, 0.72), k * 0.9)
+		M.oasis(f, sitio(2, 0.66), k)
+		M.ruinas(f, sitio(4, 0.68), k)
+	elseif b == 4 then
+		M.cueva(f, sitio(0, 0.62), k)
+		M.castillo(f, sitio(2, 0.7), k)
+		M.cristales(f, sitio(4, 0.66), k * 1.1)
+		M.aurora(f, c, R)
+	elseif b == 5 then
+		M.partenon(f, sitio(0, 0.68), k * 0.9)
+		M.arcoDorado(f, sitio(2, 0.7), k)
+		M.fuente(f, sitio(4, 0.64), k * 1.1)
+	elseif b == 6 then
+		M.volcan(f, sitio(0, 0.72), k * 0.86)
+		M.meteorito(f, sitio(2, 0.66), k)
+		M.rocasFlotantes(f, sitio(4, 0.66), k)
+	elseif b == 7 then
+		M.cohete(f, sitio(0, 0.68), k)
+		M.antena(f, sitio(2, 0.68), k)
+		M.planeta(f, sitio(4, 0.7).Position + V(0, 34, 0), 17, "ff8a3d", "ffd06b", true, 1)
+		M.planeta(f, c + V(210, 60, 90), 34, "3da5ff", "9be8ff", false, 2)
+		M.planeta(f, c + V(-190, 110, -150), 46, "c04dff", "ff9cf3", true, 3)
+		M.planeta(f, c + V(60, 150, -230), 26, "4dffc3", "1f9f86", false, 5)
+		M.satelite(f, c + V(-120, 44, 90), 2, 1)
+		M.satelite(f, c + V(130, 88, -70), 1.6, 3)
+		M.asteroides(f, c, R * 1.75)
+		M.nebulosa(f, c)
+	elseif b == 8 then
+		M.portal(f, sitio(0, 0.7), k)
+		M.obelisco(f, sitio(2, 0.68), k)
+		M.escaleras(f, sitio(4, 0.68), k)
+		for i = 0, 9 do
+			local a = i * 0.63
+			M.cristalFlotante(f, c + V(math.sin(a) * R * 1.15, 16 + (i % 4) * 9, math.cos(a) * R * 1.15), 1.4 + (i % 3) * 0.6, i)
+		end
+	end
+	local e = {}
+	for _, i in { 0, 2, 4 } do
+		table.insert(e, (i + 0.5) / Config.Aparicion.puntosIsla * math.pi * 2 + b)
+	end
+	detalles(f, b, c, R, 18, 0.9 + b * 0.05, b, e)
+end
+
+function BiomeService.iniciar(): Folder
 	PhysicsService:RegisterCollisionGroup("Isla")
 	PhysicsService:RegisterCollisionGroup("Subiendo") -- el personaje al subir atraviesa las islas
 	PhysicsService:CollisionGroupSetCollidable("Isla", "Subiendo", false)
@@ -162,46 +253,19 @@ function BiomeService.iniciar()
 		f.Parent = mundo
 		local centro = V(0, B.y, 0)
 		if b == 1 then
-			-- suelo grande con las bases alrededor
-			for i = 0, 2 do
-				pieza(f, V(390, 10, 390), CF(0, -5 - i * 0.03, 0) * A(0, i * math.pi / 6, 0), B.suelo, { nombre = "Suelo", solido = true })
-				pieza(f, V(360 - i * 80, 26, 360 - i * 80), CF(0, -23 - i * 24, 0) * A(0, i * 0.5, 0), B.roca:Lerp(Color3.new(), i * 0.1), { nombre = "Roca" })
-			end
-			studs(f, V(0, 0, 0), 112, B.suelo:Lerp(Color3.new(1, 1, 1), 0.1), 12, function(x, z)
-				-- sin studs encima de la plaza ni de los caminos
-				local r = math.sqrt(x * x + z * z)
-				local paso = math.pi * 2 / Config.Bases.cantidad
-				local desvio = (math.atan2(x, z) + paso / 2) % paso - paso / 2
-				return r < 22 or math.abs(math.sin(desvio)) * r < 10
-			end)
-			-- plaza de salto en el centro y un camino hasta cada base
-			for i = 0, 3 do
-				pieza(f, V(0.5, 34 - i * 8, 34 - i * 8), CF(0, 0.15 + i * 0.14, 0) * A(0, 0, math.pi / 2), ({ Color3.fromHex("ffffff"), Color3.fromHex("38a4ff"), Color3.fromHex("ffffff"), B.brillo })[i + 1], { nombre = "Plaza", cilindro = true, neon = i == 3 })
-			end
-			for i = 1, Config.Bases.cantidad do
-				local a = (i - 1) / Config.Bases.cantidad * 6.2832
-				local dir = A(0, a, 0)
-				for k = 0, 7 do
-					pieza(f, V(9 + (k % 2) * 2, 0.5, 15), dir * CF((k % 3 - 1) * 0.8, 0.12 + (k % 2) * 0.05, 26 + k * 13.6), Color3.fromHex(if k % 2 == 0 then "e8bd7a" else "dcab63"), { nombre = "Camino" })
-				end
-			end
-			for i = 1, 16 do
-				local a = (i + 0.5) / 16 * 6.28
-				decorar(f, 1, V(math.sin(a) * 222, 0, math.cos(a) * 222), azar:NextNumber(1.2, 2.2))
-			end
-			for i = 1, 8 do
-				local a = (i + 0.5) / 8 * 6.28
-				decorar(f, 1, V(math.sin(a) * 104, 0, math.cos(a) * 104), azar:NextNumber(1, 1.4))
-			end
+			pradera(f)
 		else
 			local a = b * 2.1
 			centro = V(math.sin(a) * 42, B.y, math.cos(a) * 42)
-			isla(f, b, centro, B.radio, 9)
+			isla(f, b, centro, B.radio)
+			colgantes(f, b, centro, B.radio)
+			monumentos(f, b, centro, B.radio)
 		end
+		BiomeService.Centros[b] = centro
 		for i = 1, cfg.puntosIsla do
 			local a = i / cfg.puntosIsla * 6.28 + b
 			local r = B.radio * 0.46
-			table.insert(BiomeService.Puntos, { bioma = b, pos = centro + V(math.sin(a) * r, 0, math.cos(a) * r), suerte = 0 })
+			table.insert(BiomeService.Puntos, { bioma = b, pos = centro + V(math.sin(a) * r, 0, math.cos(a) * r), suerte = 0, radio = B.radio * 0.2 })
 		end
 		-- islotes entre este bioma y el siguiente: cuanto más altos, más suerte
 		local techo = if Config.Biomas[b + 1] then Config.Biomas[b + 1].y else B.y + 165
@@ -210,8 +274,10 @@ function BiomeService.iniciar()
 			local a = b * 0.9 + i * 2.4
 			local r = 78 + b * 5 + (i % 2) * 26
 			local pos = V(math.sin(a) * r, B.y + (techo - B.y) * t, math.cos(a) * r)
-			isla(f, b, pos, 15 + b * 3, 2)
-			table.insert(BiomeService.Puntos, { bioma = b, pos = pos, suerte = cfg.suerteAltura * t })
+			local R = 15 + b * 3
+			isla(f, b, pos, R)
+			detalles(f, b, pos, R, 4, 0.75 + b * 0.05, i * 1.3)
+			table.insert(BiomeService.Puntos, { bioma = b, pos = pos, suerte = cfg.suerteAltura * t, radio = R * 0.4 })
 		end
 	end
 	-- nubes para que la subida tenga referencias de velocidad
@@ -221,12 +287,13 @@ function BiomeService.iniciar()
 	for i = 1, 34 do
 		local a, r, y = azar:NextNumber(0, 6.28), azar:NextNumber(210, 420), 90 + i * 42 + azar:NextNumber(-15, 15)
 		local k = azar:NextNumber(1, 2)
-		for j = 0, 2 do
-			pieza(nubes, V(46 - j * 9, 9, 24 - j * 3) * k, CF(math.sin(a) * r, y, math.cos(a) * r) * A(0, a, 0) * CF(V((j - 1) * 20, (j % 2) * 5, j * 4) * k), Color3.new(1, 1, 1), { nombre = "Nube", sombra = false, transp = 0.12 })
+		for j = 0, 3 do
+			pieza(nubes, V(46 - j * 9, 9, 24 - j * 3) * k, CF(math.sin(a) * r, y, math.cos(a) * r) * A(0, a, 0) * CF(V((j - 1.5) * 17, (j % 2) * 5, j * 3) * k), BLANCO, { nombre = "Nube", sombra = false, transp = 0.1 })
 		end
 	end
 	mundo.Parent = workspace
 	return mundo
 end
+BiomeService.Tableros = CF()
 
 return BiomeService

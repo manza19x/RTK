@@ -8,6 +8,7 @@ local IDS = {
 	boton = "rbxasset://sounds/clickfast.wav",
 	captura = "rbxasset://sounds/electronicpingshort.wav",
 	cobro = "rbxasset://sounds/electronicpingshort.wav",
+	record = "rbxasset://sounds/electronicpingshort.wav",
 }
 local hechos: { [string]: Sound } = {}
 

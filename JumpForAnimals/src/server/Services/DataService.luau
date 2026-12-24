@@ -6,12 +6,18 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Economy = require(game:GetService("ReplicatedStorage").Shared.Economy)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local MissionService = require(script.Parent.MissionService)
+local AchievementService = require(script.Parent.AchievementService)
 local DataService = {}
 
 export type Perfil = {
 	dinero: number, salto: number, record: number, rebirths: number, espacios: number, nivelBase: number,
 	pendiente: number, mochila: { [string]: number }, colocados: { [string]: string }, indice: { [string]: boolean },
 	ajustes: { [string]: boolean }, capturas: number,
+	-- añadidos en la versión 2
+	estrellas: number, mutantes: number, fusiones: number, completadas: number, tutorial: number, titulo: string,
+	logros: { [string]: boolean }, titulos: { [string]: boolean }, biomas: { [string]: boolean }, decor: { [string]: boolean },
+	misiones: { dia: number, lista: { any } },
 }
 
 local CLAVE, BLOQUEO = "perfil_v1_", 600
@@ -24,6 +30,8 @@ function DataService.nuevo(): Perfil
 	return {
 		dinero = 0, salto = 0, record = 0, rebirths = 0, espacios = Config.Base.espaciosInicio, nivelBase = 1, pendiente = 0,
 		mochila = {}, colocados = {}, indice = {}, ajustes = { sonido = true, efectos = true, camara = true }, capturas = 0,
+		estrellas = 0, mutantes = 0, fusiones = 0, completadas = 0, tutorial = 0, titulo = "",
+		logros = {}, titulos = {}, biomas = {}, decor = {}, misiones = { dia = 0, lista = {} },
 	}
 end
 
@@ -46,7 +54,7 @@ function DataService.sanear(d: any): Perfil
 	p.nivelBase = math.floor(num(d.nivelBase, 1, Config.Base.nivelMax, 1))
 	p.capturas = math.floor(num(d.capturas, 0, 1e12, 0))
 	for id, n in (if type(d.mochila) == "table" then d.mochila else {}) do
-		if Economy.PorId[id] then
+		if Economy.leer(id) then
 			local k = math.floor(num(n, 0, 1e6, 0))
 			if k > 0 then
 				p.mochila[id] = k
@@ -55,7 +63,7 @@ function DataService.sanear(d: any): Perfil
 	end
 	for hueco, id in (if type(d.colocados) == "table" then d.colocados else {}) do
 		local h = tonumber(hueco)
-		if h and h % 1 == 0 and h >= 1 and h <= p.espacios and Economy.PorId[id] then
+		if h and h % 1 == 0 and h >= 1 and h <= p.espacios and Economy.leer(id) then
 			p.colocados[tostring(h)] = id
 		end
 	end
@@ -67,6 +75,41 @@ function DataService.sanear(d: any): Perfil
 	for k in p.ajustes do
 		if type(d.ajustes) == "table" and type(d.ajustes[k]) == "boolean" then
 			p.ajustes[k] = d.ajustes[k]
+		end
+	end
+	for _, k in { "estrellas", "mutantes", "fusiones", "completadas" } do
+		(p :: any)[k] = math.floor(num(d[k], 0, 1e9, 0))
+	end
+	-- quien ya jugó antes de existir el tutorial no tiene que hacerlo
+	p.tutorial = math.floor(num(d.tutorial, 0, 4, if p.capturas > 0 or p.salto > 0 then 4 else 0))
+	local function marcas(campo: string, vale: (string) -> boolean)
+		for k, v in (if type(d[campo]) == "table" then d[campo] else {}) do
+			if type(k) == "string" and type(v) == "boolean" and vale(k) then
+				(p :: any)[campo][k] = v
+			end
+		end
+	end
+	marcas("logros", function(k)
+		return #k < 12
+	end)
+	marcas("titulos", function(k)
+		return AchievementService.titulos[k] == true
+	end)
+	marcas("biomas", function(k)
+		return Config.PremioBioma[tonumber(k) or 0] ~= nil
+	end)
+	marcas("decor", function(k)
+		return AchievementService.decor[k] ~= nil
+	end)
+	p.titulo = if type(d.titulo) == "string" and p.titulos[d.titulo] then d.titulo else ""
+	local m = d.misiones
+	if type(m) == "table" and type(m.dia) == "number" and type(m.lista) == "table" then
+		p.misiones.dia = m.dia
+		for _, x in m.lista do
+			if type(x) == "table" and MissionService.porId[x.id] and #p.misiones.lista < Config.Misiones.porDia then
+				local meta = num(x.meta, 1, 1e7, 1)
+				table.insert(p.misiones.lista, { id = x.id, meta = meta, n = num(x.n, 0, meta, 0), reclamada = x.reclamada == true })
+			end
 		end
 	end
 	return p

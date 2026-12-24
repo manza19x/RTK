@@ -26,8 +26,12 @@ function InventoryService.lleno(p: any): boolean
 	return InventoryService.huecoLibre(p) == nil and InventoryService.enMochila(p) >= Config.Base.mochilaMax
 end
 
--- Devuelve (añadido, esNuevo)
+-- clave: "Perro" o "Perro#Golden". Devuelve (añadido, esNuevo)
 function InventoryService.agregar(p: any, id: string): (boolean, boolean)
+	local a, m = Economy.leer(id)
+	if not a then
+		return false, false
+	end
 	if InventoryService.lleno(p) then
 		return false, false
 	end
@@ -37,9 +41,12 @@ function InventoryService.agregar(p: any, id: string): (boolean, boolean)
 	else
 		p.mochila[id] = (p.mochila[id] or 0) + 1
 	end
-	local nuevo = not p.indice[id]
-	p.indice[id] = true
+	local nuevo = not p.indice[a.id]
+	p.indice[a.id] = true
 	p.capturas += 1
+	if m then
+		p.mutantes += 1
+	end
 	return true, nuevo
 end
 
@@ -127,6 +134,24 @@ function InventoryService.venderRepetidos(p: any): (number, number)
 		end
 	end
 	return n, total
+end
+
+-- Fusión: varios iguales de la mochila se convierten en uno con la mutación siguiente.
+function InventoryService.fusionar(p: any, id: string): (boolean, string?)
+	local nueva = Economy.siguiente(id)
+	if not nueva then
+		return false, "Galaxy es la mutación más alta."
+	end
+	local k = Config.Fusion.cantidad
+	if (p.mochila[id] or 0) < k then
+		return false, "Necesitas " .. k .. " iguales en la mochila."
+	end
+	for _ = 1, k do
+		InventoryService.quitarDeMochila(p, id)
+	end
+	p.mochila[nueva] = (p.mochila[nueva] or 0) + 1
+	p.fusiones += 1
+	return true, "¡Conseguiste " .. Economy.nombre(nueva) .. "!"
 end
 
 return InventoryService

@@ -10,13 +10,16 @@ Hay 8 biomas, 64 animales (8 por bioma, uno de cada rareza) y hasta 8 jugadores 
 En Studio sin publicar no se guarda la partida y sale un aviso en la consola. Para guardar: publica el juego y activa
 **Game Settings > Security > Enable Studio Access to API Services**.
 
+## Versión 2
+La versión original está en `export/JumpForAnimals_v1_original.rbxl`. Los cambios y lo que falta por comprobar, en `CAMBIOS.md`.
+
 ## Controles
 | | PC | Móvil | Consola |
 |---|---|---|---|
 | Saltar | Espacio | botón de salto | A |
 | Atrapar | mantener E | mantener el botón | mantener X |
 | Mejorar salto | Q | botón de abajo | cruceta abajo |
-| Animales, Índice, Tienda, Renacer, Ajustes | 1 a 5 | botones | cruceta izquierda, derecha, arriba |
+| Menús | 1 a 9 | botones | cruceta (Animales, Índice, Tienda) y Select (Misiones) |
 
 La torre de la derecha muestra tu altura. Toca un bioma para que el salto pare ahí; tócalo otra vez para saltar al máximo.
 
@@ -31,8 +34,10 @@ ve el bioma siguiente desde abajo, el salto dura pocos segundos y no se superan 
 ## Carpetas
 - `src/shared`: configuración, fórmulas (`Economy`), alturas, constructor y animador de animales.
 - `src/server/Services`: `DataService`, `BiomeService` (genera el mapa), `BaseService`, `SpawnService`, `AnimalService`,
-  `InventoryService`, `EconomyService`, `RebirthService`, `JumpService`.
-- `src/client`: `JumpController`, `AnimalController`, `WorldController`, `UIController`, `Componentes`, `Sonidos`.
+  `InventoryService`, `EconomyService`, `RebirthService`, `JumpService`, `MissionService`, `AchievementService`,
+  `WeatherService`, `LeaderboardService`. `Kit` y `Monumentos` construyen el mapa.
+- `src/client`: `JumpController`, `AnimalController`, `WorldController`, `DecorController`, `TutorialController`,
+  `UIController`, `Componentes`, `Sonidos`.
 - `blender`: los 64 animales. `biomas_*.py` son los modelos, `poderes.py` añade armaduras y brillos.
 - `export`: `JumpForAnimals.rbxl`, `animales.rbxmx` y `fbx/`.
 - `pagina`: la galería 3D.
@@ -41,7 +46,8 @@ ve el bioma siguiente desde abajo, el salto dura pocos segundos y no se superan 
 - El cliente solo pide acciones por su nombre. El servidor comprueba argumentos, distancia, dinero y límite de peticiones.
 - La altura se vigila en el servidor: quien pase de la que compró vuelve a su base.
 - Los perfiles se limpian al cargar y se bloquean por servidor. Si la carga falla, no se guarda encima.
-- El servidor no mueve modelos: cada cliente dibuja y anima solo los 42 animales más cercanos.
+- El servidor no mueve modelos: cada cliente dibuja y anima solo los 44 animales más cercanos,
+  y a partir de 110 studs usa modelos de unas 20 piezas en vez de unas 80.
 
 ## Volver a generar
 ```bash

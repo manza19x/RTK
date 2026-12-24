@@ -8,6 +8,8 @@ local HeightMap = require(RS.Shared.HeightMap)
 local DataService = require(script.Parent.DataService)
 local BaseService = require(script.Parent.BaseService)
 local JumpService = {}
+JumpService.alSubir = function(_jugador: Player, _studs: number) end
+local alturas: { [Player]: number } = {}
 
 local avisos: { [Player]: number } = {}
 local ultimaBajada: { [Player]: number } = {}
@@ -48,6 +50,11 @@ function JumpService.revisar(jugador: Player): boolean
 	end
 	avisos[jugador] = 0
 	local h = HeightMap.aMarcador(math.max(0, y - 3))
+	local antes = alturas[jugador] or h
+	alturas[jugador] = h
+	if h > antes + 1 then
+		JumpService.alSubir(jugador, h - antes)
+	end
 	if h > p.record then
 		p.record = h
 		jugador:SetAttribute("Record", h)
@@ -56,7 +63,7 @@ function JumpService.revisar(jugador: Player): boolean
 end
 
 function JumpService.olvidar(jugador: Player)
-	avisos[jugador], ultimaBajada[jugador] = nil, nil
+	avisos[jugador], ultimaBajada[jugador], alturas[jugador] = nil, nil, nil
 end
 
 function JumpService.iniciar()

@@ -49,6 +49,9 @@ M.almacen["perfil_v1_77"] = { perfil = { dinero = 0 / 0, salto = 9999, colocados
 M.servidor = true
 local t0 = os.clock()
 M.ejecutar(game:GetService("ServerScriptService").Server)
+if process.args[3] == "mapa" then
+	M.avanzar(0.2)
+end
 print(string.format("servidor arrancado en %.1f s", os.clock() - t0))
 local S = game:GetService("ServerScriptService").Server.Services
 local function modulo(n)
@@ -68,7 +71,7 @@ for _, d in ws.Mundo:GetDescendants() do
 		piezas += 1
 	end
 end
-ver("mapa con piezas razonables", piezas > 1500 and piezas < 9000, piezas)
+ver("mapa con piezas razonables", piezas > 4000 and piezas < 14000, piezas)
 print("piezas del mapa:", piezas)
 local Accion = game:GetService("ReplicatedStorage").Remotes.Accion
 local function pedir(...)
@@ -126,7 +129,205 @@ s.ProximityPrompt.Triggered:disparar(j)
 ver("lejos no captura", s.Parent ~= nil)
 raiz.CFrame = CF.new(s.CFrame.Position)
 s.ProximityPrompt.Triggered:disparar(j)
-ver("cerca captura", ultimo().indice[id] == true)
+ver("cerca captura", ultimo().indice[string.match(id, "^%w+")] == true)
+-- ---- sistemas de la versión 2
+M.servidor = true
+local function mod(n)
+	return M.modulo(S:FindFirstChild(n))
+end
+local Datos, Inv2, Mis, Log, Cli, Ap, Cla, Bas = mod("DataService"), mod("InventoryService"), mod("MissionService"), mod("AchievementService"), mod("WeatherService"), mod("SpawnService"), mod("LeaderboardService"), mod("BaseService")
+local EcoS = M.modulo(game:GetService("ReplicatedStorage").Shared.Economy)
+local CfgS = M.modulo(game:GetService("ReplicatedStorage").Shared.Config)
+local perfil = Datos.get(j)
+
+-- una partida guardada con la versión 1 conserva todo
+local viejo = { dinero = 5000, pendiente = 12, salto = 17, record = 830, rebirths = 2, espacios = 9, nivelBase = 2, capturas = 41,
+	mochila = { Gato = 3, Mono = 1 }, colocados = { ["1"] = "Perro", ["9"] = "Rana" }, indice = { Perro = true, Gato = true, Mono = true, Rana = true }, ajustes = { sonido = false, efectos = true, camara = true } }
+local mig = Datos.sanear(viejo)
+for k, v in viejo do
+	if type(v) == "table" then
+		for a, b in v do
+			ver("migración conserva " .. k .. "." .. a, mig[k][a] == b)
+		end
+	else
+		ver("migración conserva " .. k, mig[k] == v, mig[k])
+	end
+end
+ver("migración sin tutorial para veteranos", mig.tutorial == 4)
+ver("jugador nuevo con tutorial", Datos.sanear(nil).tutorial == 0)
+local ida = Datos.sanear(mig)
+ver("sanear dos veces no cambia nada", ida.salto == 17 and ida.mochila.Gato == 3 and ida.estrellas == 0)
+local malo = Datos.sanear({ estrellas = -5, titulo = "Hacker", titulos = { Hacker = true }, decor = { nave = true }, logros = "x", misiones = { dia = 1, lista = { { id = "nada", meta = 1, n = 9 } } }, mochila = { ["Perro#Golden"] = 2, ["Perro#Falsa"] = 3, ["Perro#"] = 1 } })
+ver("descarta datos inventados", malo.estrellas == 0 and malo.titulo == "" and next(malo.titulos) == nil and next(malo.decor) == nil and #malo.misiones.lista == 0)
+ver("acepta mutación válida y borra la falsa", malo.mochila["Perro#Golden"] == 2 and malo.mochila["Perro#Falsa"] == nil and malo.mochila["Perro#"] == nil)
+
+-- mutaciones y fusión
+ver("ingreso con mutación", EcoS.ingreso("Perro#Galaxy") == 20 and EcoS.ingreso("Perro") == 1)
+local cuenta, total = {}, 200000
+math.randomseed(3)
+for _ = 1, total do
+	local m = EcoS.mutar(math.random())
+	if m then
+		cuenta[m] = (cuenta[m] or 0) + 1
+	end
+end
+for _, m in CfgS.Mutaciones do
+	local real = (cuenta[m.id] or 0) / total * 100
+	ver("probabilidad de " .. m.id, math.abs(real - m.prob) < m.prob * 0.35 + 0.01, real)
+end
+perfil.mochila = { Perro = 5 }
+ver("fusiona", (pedir("fusionar", "Perro")) and perfil.mochila["Perro#Golden"] == 1 and perfil.mochila.Perro == 1 and perfil.fusiones == 1)
+ver("no fusiona sin copias", not (pedir("fusionar", "Perro")))
+perfil.mochila["Perro#Galaxy"] = 4
+ver("Galaxy es el tope", not (pedir("fusionar", "Perro#Galaxy")) and perfil.mochila["Perro#Galaxy"] == 4)
+ver("fusión con dato raro", not (pedir("fusionar", { 1 })))
+perfil.mochila = {}
+
+-- misiones
+ver("tres misiones distintas", #perfil.misiones.lista == 3 and perfil.misiones.lista[1].id ~= perfil.misiones.lista[2].id and perfil.misiones.lista[2].id ~= perfil.misiones.lista[3].id)
+local p2 = Datos.nuevo()
+Mis.renovar(p2, 77, 20000)
+local antes = p2.misiones.lista[1].id .. p2.misiones.lista[2].id
+ver("no cambian el mismo día", Mis.renovar(p2, 77, 20000) == false and p2.misiones.lista[1].id .. p2.misiones.lista[2].id == antes)
+ver("cambian al día siguiente", Mis.renovar(p2, 77, 20001) == true)
+ver("misión sin terminar no paga", not (pedir("mision", 1)) or perfil.misiones.lista[1].n >= perfil.misiones.lista[1].meta)
+local mm = perfil.misiones.lista[2]
+Mis.avanzar(perfil, mm.id, 1e9)
+local e0 = perfil.estrellas
+ver("misión paga estrellas una vez", (pedir("mision", 2)) and perfil.estrellas > e0 and not (pedir("mision", 2)))
+ver("índice de misión raro", not (pedir("mision", 1.5)) and not (pedir("mision", 99)) and not (pedir("mision", "a")))
+
+-- logros, títulos y biomas
+ver("logro sin meta no paga", not (pedir("logro", "cap3")))
+perfil.capturas = 120
+ver("logro paga y da título", (pedir("logro", "cap2")) and perfil.titulos.Cuidador == true and not (pedir("logro", "cap2")))
+ver("no usa título ajeno", not (pedir("titulo", "Faraón")))
+ver("usa su título", (pedir("titulo", "Cuidador")) and j:GetAttribute("Titulo") == "Cuidador")
+ver("bioma incompleto no paga", not (pedir("bioma", 2)))
+for _, a in EcoS.PorBioma[1] do
+	perfil.indice[a.id] = true
+end
+ver("bioma completo paga una vez", (pedir("bioma", 1)) and perfil.titulos["Guardián de la Pradera"] and not (pedir("bioma", 1)))
+
+-- decoraciones y niveles de la base
+perfil.estrellas = 9
+ver("sin estrellas no decora", not (pedir("decorar", "portal")))
+ver("compra decoración", (pedir("decorar", "flores")) and perfil.estrellas == 1 and ws.Mundo.Base1:FindFirstChild("Decor_flores") ~= nil)
+ver("la quita gratis", (pedir("decorar", "flores")) and perfil.estrellas == 1 and ws.Mundo.Base1:FindFirstChild("Decor_flores") == nil)
+perfil.estrellas = 1000
+for _, d in CfgS.Decoraciones do
+	pedir("decorar", d.id)
+	ver("decoración " .. d.id, perfil.decor[d.id] ~= nil)
+end
+for n = 1, 5 do
+	perfil.nivelBase = n
+	pedir("listo")
+	ver("base nivel " .. n, ws.Mundo.Base1:FindFirstChild("Nivel" .. n) ~= nil and (n == 1 or ws.Mundo.Base1:FindFirstChild("Nivel" .. n - 1) == nil))
+end
+perfil.espacios = 24
+pedir("listo")
+ver("24 pedestales", ws.Mundo.Base1:FindFirstChild("Hueco24") ~= nil and ws.Mundo.Base1.Hueco24.Tapa:HasTag("Hueco"))
+ver("cartel con dueño", ws.Mundo.Base1.Cartel.SurfaceGui.Nombre.Text == "Tester" and string.find(ws.Mundo.Base1.Cartel.SurfaceGui.Avatar.Image, "id=77") ~= nil)
+
+-- clima
+local base1 = mod("EconomyService").porSegundo(perfil)
+for _, x in CfgS.Clima.tipos do
+	Cli.poner(x)
+	ver("clima " .. x.id, ws:GetAttribute("Clima") == x.id and math.abs(mod("EconomyService").porSegundo(perfil) - base1 * x.ingreso) < 1e-6)
+end
+Cli.poner(nil)
+ver("clima termina", ws:GetAttribute("Clima") == nil and mod("EconomyService").porSegundo(perfil) == base1)
+
+-- estampida y paseo
+Ap.empezarEstampida(3)
+M.avanzar(20)
+local altos, bajos, fuera, movidos = 0, 0, 0, 0
+for pz, sv in Ap.vivos do
+	local a = EcoS.leer(pz:GetAttribute("Animal"))
+	if a.bioma == 3 then
+		if a.rareza >= 4 then
+			altos += 1
+		else
+			bajos += 1
+		end
+	end
+	if (pz.CFrame.Position - sv.centro).Magnitude > sv.radio + 1.6 then
+		fuera += 1
+	end
+end
+ver("estampida solo Epic o mejores", altos >= 8 and bajos == 0, altos .. "/" .. bajos)
+Ap.estampida = 0
+raiz.CFrame = CF.new(0, 30, 0)
+local pos0 = {}
+for pz in Ap.vivos do
+	pos0[pz] = pz.CFrame.Position
+end
+M.avanzar(12)
+for pz, sv in Ap.vivos do
+	if pos0[pz] and (pz.CFrame.Position - pos0[pz]).Magnitude > 0.5 then
+		movidos += 1
+	end
+	if (pz.CFrame.Position - sv.centro).Magnitude > sv.radio + 1.6 then
+		fuera += 1
+	end
+end
+ver("los animales pasean", movidos > 8, movidos)
+ver("nadie sale de su zona", fuera == 0, fuera)
+local uno, su
+for pz, sv in Ap.vivos do
+	if pz.CFrame.Position.Y < 10 then -- a más altura la vigilancia lo mandaría a su base
+		uno, su = pz, sv
+	end
+end
+raiz.CFrame = CF.new(uno.CFrame.Position + V3.new(4, 0, 0))
+M.avanzar(1)
+local quieto = uno.CFrame.Position
+M.avanzar(2)
+ver("se para si te acercas", (uno.CFrame.Position - quieto).Magnitude < 0.05)
+
+-- cobro a distancia: solo dentro de la base
+raiz.CFrame = CF.new(0, 4, 0)
+ver("no cobra fuera de la base", not (pedir("cobrar")))
+pedir("volver")
+raiz.CFrame = Bas.de(j).cf * CF.new(0, 4, 0)
+ver("cobra dentro de la base", (pedir("cobrar")))
+
+-- clasificación
+Cla.subir(j)
+local v0 = Cla.leer("ingresos", Cla.codificar("ingresos", 5.4e17))
+ver("codifica ingresos enormes", math.abs(v0 / 5.4e17 - 1) < 1e-4, v0)
+Cla.publicar(game:GetService("ReplicatedStorage").Clasificacion)
+local tab = serde.decode("json", game:GetService("ReplicatedStorage").Clasificacion.Value)
+ver("clasificación con el jugador", tab.record[1].n == "Usuario77" and tab.indice[1].v >= 8)
+
+-- tutorial de un jugador nuevo
+perfil.tutorial = 0
+local sv2 = nil
+for pz, x in Ap.vivos do
+	if pz.CFrame.Position.Y < 10 then
+		sv2 = pz
+	end
+end
+perfil.mochila = {}
+raiz.CFrame = CF.new(sv2.CFrame.Position)
+sv2.ProximityPrompt.Triggered:disparar(j)
+ver("tutorial: atrapar", perfil.tutorial == 1, perfil.tutorial)
+ver("marca la captura para la animación", sv2:GetAttribute("Capturado") == 77)
+sv2.ProximityPrompt.Triggered:disparar(j)
+raiz.CFrame = Bas.de(j).cf * CF.new(0, 4, 0)
+perfil.pendiente = 50
+M.avanzar(1)
+ws.Mundo.Base1.Cobro.Touched:disparar(raiz)
+ver("tutorial: cobrar", perfil.tutorial == 2, perfil.tutorial)
+perfil.dinero = 100
+pedir("salto", 1)
+ver("tutorial: mejorar", perfil.tutorial == 3, perfil.tutorial)
+raiz.CFrame = CF.new(0, 4, 0)
+M.avanzar(0.6)
+raiz.CFrame = CF.new(0, 16, 0)
+M.avanzar(0.6)
+ver("tutorial: saltar", perfil.tutorial == 4, perfil.tutorial)
+
 -- vigilancia de altura
 M.avanzar(21)
 raiz.CFrame = CF.new(0, 900, 0)
@@ -192,7 +393,7 @@ if salida then
 				for i, v in k do
 					k[i] = math.round(v * 1000) / 1000
 				end
-				table.insert(ps, { s = { d.Size.X, d.Size.Y, d.Size.Z }, c = k, k = col(d.Color), n = d.Material == roblox.Enum.Material.Neon, y = d.Shape == roblox.Enum.PartType.Cylinder, t = d.Transparency })
+				table.insert(ps, { s = { d.Size.X, d.Size.Y, d.Size.Z }, c = k, k = col(d.Color), n = d.Material == roblox.Enum.Material.Neon, y = d.Shape == roblox.Enum.PartType.Cylinder, b = d.Shape == roblox.Enum.PartType.Ball, t = d.Transparency })
 			end
 		end
 	end
@@ -248,6 +449,14 @@ if salida then
 				table.insert(st, "display:flex;flex-wrap:wrap;align-content:flex-start;gap:" .. h.CellPadding.Y.Offset .. "px")
 			elseif h.ClassName == "UIListLayout" then
 				table.insert(st, "display:flex;flex-direction:column;gap:" .. h.Padding.Offset .. "px;align-items:" .. (if h.HorizontalAlignment == roblox.Enum.HorizontalAlignment.Center then "center" else "flex-start"))
+			elseif h.ClassName == "UIGradient" then
+				local ks = h.Color.Keypoints
+				local g = "linear-gradient(" .. col(ks[1].Value) .. "," .. col(ks[#ks].Value) .. ")"
+				if i:IsA("TextLabel") then
+					table.insert(st, "--g:" .. g)
+				elseif i.BackgroundTransparency < 1 then
+					table.insert(st, "background-image:" .. g .. ";background-blend-mode:multiply")
+				end
 			elseif h.ClassName == "UIPadding" then
 				table.insert(st, "padding:4px 0 8px 4px")
 			end
@@ -256,7 +465,7 @@ if salida then
 			table.insert(st, "overflow:hidden")
 		end
 		if i:IsA("TextLabel") and i.TextTransparency < 1 then
-			local h = if i.TextXAlignment == roblox.Enum.TextXAlignment.Left then "left" else "center"
+			local h = if i.TextXAlignment == roblox.Enum.TextXAlignment.Left then "left" elseif i.TextXAlignment == roblox.Enum.TextXAlignment.Right then "right" else "center"
 			txt = "<span style='width:100%;text-align:" .. h .. "'>" .. string.gsub(i.Text, "\n", "<br>") .. "</span>"
 			table.insert(st, "display:flex;align-items:" .. (if i.TextYAlignment == roblox.Enum.TextYAlignment.Top then "flex-start" else "center") .. ";font-size:" .. i.TextSize .. "px;line-height:1;color:" .. col(i.TextColor3))
 		end
@@ -277,39 +486,104 @@ if salida then
 		fs.writeFile(salida .. "/ui_" .. n .. ".html", table.concat(h))
 	end
 	-- estado vistoso para las capturas
-	local ind, moch, col2 = {}, { Gato = 3, Tigre = 1, Fenec = 2 }, {}
+	local ind, moch, col2 = {}, { Gato = 5, ["Tigre#Golden"] = 1, ["Fenec#Rainbow"] = 2, ["Perro#Galaxy"] = 1 }, {}
 	for i, a in Eco.Lista do
 		if i % 3 ~= 0 and a.bioma < 6 or a.bioma == 2 then
 			ind[a.id] = true
 		end
 		if a.bioma == 5 then
-			col2[tostring(a.rareza)] = a.id
+			col2[tostring(a.rareza)] = a.id .. (if a.rareza == 3 then "#Diamond" else "")
 		end
 	end
 	local remotos = game:GetService("ReplicatedStorage").Remotes
+	M.servidor = false
+	local iconos = {}
+	for _, d in gui:GetDescendants() do
+		if d.ClassName == "Model" and string.sub(d.Name, 1, 4) == "ico_" and not iconos[d.Name] then
+			local l = {}
+			for _, p in d:GetChildren() do
+				table.insert(l, { s = { p.Size.X, p.Size.Y, p.Size.Z }, c = { p.CFrame:GetComponents() }, k = col(p.Color), n = p.Material == roblox.Enum.Material.Neon, y = p.Shape == roblox.Enum.PartType.Cylinder })
+			end
+			iconos[d.Name] = l
+		end
+	end
+	fs.writeFile(salida .. "/iconos.json", serde.encode("json", iconos))
 	j:SetAttribute("Dinero", 48230000000)
 	j:SetAttribute("PorSegundo", 53100000)
 	j:SetAttribute("Pendiente", 1240000000)
+	j:SetAttribute("Record", 17400)
 	raiz.CFrame = CF.new(0, 1150, 0)
-	hum.FloorMaterial = roblox.Enum.Material.Plastic
-	remotos.Estado.OnClientEvent:disparar({ salto = 43, espacios = 12, nivelBase = 2, rebirths = 1, mochila = moch, colocados = col2, indice = ind, ajustes = { sonido = true, efectos = true, camara = false }, capturas = 90, multiplicador = 1.8 })
-	M.servidor = true
-	M.avanzar(0.1)
+	local est = { salto = 43, espacios = 12, nivelBase = 2, rebirths = 1, mochila = moch, colocados = col2, indice = ind, ajustes = { sonido = true, efectos = true, camara = false }, capturas = 90, multiplicador = 1.8,
+		estrellas = 86, mutantes = 6, fusiones = 4, completadas = 7, tutorial = 4, record = 17400, logros = { cap1 = true, alt1 = true }, titulos = { Tocanubes = true, ["Rey de la Jungla"] = true, Cuidador = true }, titulo = "Tocanubes", biomas = {}, decor = { flores = true, faroles = false, fuente = true },
+		misiones = { dia = 1, lista = { { id = "capturar", meta = 25, n = 25, reclamada = false }, { id = "subir", meta = 20000, n = 8450, reclamada = false }, { id = "fusion", meta = 2, n = 2, reclamada = true } } } }
+	remotos.Estado.OnClientEvent:disparar(est)
+	ws:SetAttribute("Clima", "estrellas")
+	ws:SetAttribute("ClimaFin", 1000 + M.reloj + 73)
+	M.avanzar(1.5)
+	game:GetService("ReplicatedStorage").Clasificacion.Value = serde.encode("json", { record = { { n = "LunaSalta", v = 104200 }, { n = "MaxCube", v = 88120 }, { n = "Tester", v = 17400 } }, ingresos = { { n = "MaxCube", v = 9.1e13 }, { n = "LunaSalta", v = 4.4e12 }, { n = "Tester", v = 5.3e7 } }, indice = { { n = "LunaSalta", v = 61 }, { n = "MaxCube", v = 52 }, { n = "Tester", v = 29 } } })
+	game:GetService("ReplicatedStorage").Clasificacion:GetPropertyChangedSignal("Value"):disparar()
+	j:SetAttribute("Dinero", 48230000000)
+	M.avanzar(0.3)
 	remotos.Aviso.OnClientEvent:disparar("¡Apareció Quimera Suprema (Divine) en Dimensión Secreta!", "raro")
 	foto("hud")
-	for _, n in { "Animales", "Indice", "Tienda", "Renacer", "Ajustes" } do
+	for _, n in { "Animales", "Indice", "Tienda", "Renacer", "Ajustes", "Misiones", "Logros", "Ranking", "Base" } do
 		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
 		foto(n)
 		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
 	end
-	remotos.Efecto.OnClientEvent:disparar("captura", "Fenix", true)
+	gui.AbsoluteSize = roblox.Vector2.new(844, 390)
+	ws.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):disparar()
+	foto("movil")
+	M.acciones.PanelAnimales(nil, roblox.Enum.UserInputState.Begin)
+	foto("movil2")
+	M.acciones.PanelAnimales(nil, roblox.Enum.UserInputState.Begin)
+	gui.AbsoluteSize = roblox.Vector2.new(1280, 720)
+	ws.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):disparar()
+	-- desfile: mutaciones, modelo simple, caminando y parpadeando
+	local B = M.modulo(game:GetService("ReplicatedStorage").Shared.AnimalBuilder)
+	local f = I.new("Folder")
+	f.Parent = ws
+	for i, x in { "Tigre", "Tigre#Golden", "Tigre#Diamond", "Tigre#Rainbow", "Tigre#Galaxy", "Tigre", "Perro", "Conejo" } do
+		local v = B.crear(x, 1, false, i == 6)
+		v.origen = CF.new((i - 4.5) * 8, 0, 0)
+		v.andando = if i == 7 then 1 else 0
+		v.atento = if i == 8 then 1 else 0
+		v.modelo.Parent = f
+		-- lune no simula soldaduras: se colocan las piezas a mano según su raíz
+		local ps, cs = {}, {}
+		B.animar(v, 3.2, ps, cs)
+		if i == 8 then
+			v.desfase = 0
+			B.parpadear(v, 0.05)
+		end
+		for k, r in ps do
+			local d = cs[k] * r.CFrame:Inverse()
+			for _, q in v.modelo:GetChildren() do
+				local w = q:FindFirstChildOfClass("WeldConstraint")
+				if w and w.Part0 == r then
+					q.CFrame = d * q.CFrame
+				end
+			end
+		end
+		if i == 6 or i == 1 then
+			print("piezas de " .. x .. (if i == 6 then " simple" else "") .. ":", #v.modelo:GetChildren() - #v.raices)
+		end
+	end
+	ps = {}
+	sacar(f)
+	fs.writeFile(salida .. "/desfile.json", serde.encode("json", ps))
+	est.tutorial = 0
+	est.salto = 0
+	remotos.Estado.OnClientEvent:disparar(est)
+	remotos.Efecto.OnClientEvent:disparar("captura", "Fenix#Golden", true)
 	foto("nuevo")
 end
 -- salida del jugador: guarda y suelta el bloqueo
 M.servidor = true
 P.PlayerRemoving:disparar(j)
 local g = M.almacen["perfil_v1_77"]
-ver("guarda al salir", g and g.perfil.rebirths == 1 and g.servidor == nil)
+ver("guarda al salir", g and g.perfil.rebirths == 1 and g.servidor == nil and g.perfil.titulo == "Cuidador")
+ver("base liberada", ws.Mundo.Base1.Cartel.SurfaceGui.Nombre.Text == "Base libre" and ws.Mundo.Base1:FindFirstChild("Decor_fuente") == nil)
 for i, x in M.errores do
 	if i <= 6 then
 		print("ERROR:", x)

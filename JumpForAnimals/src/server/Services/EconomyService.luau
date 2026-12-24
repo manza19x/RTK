@@ -3,6 +3,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
 local Economy = require(RS.Shared.Economy)
+local WeatherService = require(script.Parent.WeatherService)
 local EconomyService = {}
 
 function EconomyService.porSegundo(p: any): number
@@ -10,7 +11,7 @@ function EconomyService.porSegundo(p: any): number
 	for _, id in p.colocados do
 		n += Economy.ingreso(id)
 	end
-	return n * Economy.multiplicador(p)
+	return n * Economy.multiplicador(p) * WeatherService.ingreso()
 end
 
 function EconomyService.producir(p: any, segundos: number)

@@ -28,6 +28,11 @@ function C.borde(o: Instance, grosor: number, color: Color3?)
 	C.crear("UIStroke", { Thickness = grosor, Color = color or C.Tinta, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
 end
 
+-- Degradado suave de arriba abajo. Sin segundo color, aclara arriba y oscurece abajo.
+function C.degradado(o: Instance, arriba: Color3?, abajo: Color3?)
+	C.crear("UIGradient", { Rotation = 90, Color = ColorSequence.new(arriba or C.Blanco, abajo or Color3.fromRGB(196, 190, 214)) }, o)
+end
+
 function C.marco(padre: Instance?, props: any, r: number?, borde: number?): any
 	local p = { BackgroundColor3 = C.Panel, BorderSizePixel = 0 }
 	for k, v in props do
@@ -62,6 +67,7 @@ function C.boton(padre: Instance?, props: any, texto: string, color: Color3, alP
 	C.redondo(b, 12)
 	C.borde(b, 3)
 	local cara = C.marco(b, { Name = "Cara", Size = UDim2.new(1, 0, 1, -5), BackgroundColor3 = color }, 12)
+	C.degradado(cara)
 	C.marco(cara, { Name = "Luz", Size = UDim2.new(1, -12, 0, 4), Position = UDim2.fromOffset(6, 4), BackgroundColor3 = C.Blanco, BackgroundTransparency = 0.6 }, 2)
 	local t = C.texto(cara, { Name = "Texto", Size = UDim2.new(1, -10, 1, 0), Position = UDim2.fromOffset(5, 0), Text = texto, TextSize = 20 })
 	local e = C.crear("UIScale", {}, b)
@@ -121,6 +127,46 @@ function C.icono(padre: Instance?, nombre: string, tam: number, pos: UDim2, ancl
 end
 
 -- Animal en 3D dentro de la interfaz. oculto = silueta negra.
+-- Iconos 3D originales: { ancho, alto, fondo, x, y, z, color, giroZ, forma } en una caja de unas 10 unidades.
+local ICONOS3D: { [string]: { { any } } } = {
+	pata = { { 5, 4, 2, 0, -1.6, 0, "ff8fb0", 0, "c" }, { 2.1, 2.6, 2, -3.4, 1, 0, "ff8fb0", 20 }, { 2.1, 2.8, 2, -1.2, 2.8, 0, "ff8fb0", 6 }, { 2.1, 2.8, 2, 1.2, 2.8, 0, "ff8fb0", -6 }, { 2.1, 2.6, 2, 3.4, 1, 0, "ff8fb0", -20 }, { 3, 2.2, 2.4, 0, -1.8, 0, "ffd0de", 0 } },
+	libro = { { 7.4, 8.6, 1, 0, 0, 1, "2b6fd6", 0 }, { 6.6, 7.8, 1.4, 0.3, 0, 0, "fff6e0", 0 }, { 7.4, 8.6, 0.6, 0, 0, -0.9, "38a4ff", 0 }, { 1, 8.7, 2.8, -3.6, 0, 0, "1f57ad", 0 }, { 3, 3, 0.8, 0.4, 0.4, -1.2, "ffcf2e", 45 } },
+	tienda = { { 8.4, 5.4, 5, 0, -1.8, 0, "fff3dc", 0 }, { 9.4, 1.6, 6.4, 0, 1.8, -0.4, "ff4f7d", 0 }, { 1.8, 1.7, 6.6, -2.8, 1.8, -0.4, "ffffff", 0 }, { 1.8, 1.7, 6.6, 2.8, 1.8, -0.4, "ffffff", 0 }, { 8.4, 1.4, 5, 0, 3.4, 0, "e03a68", 0 }, { 2.6, 3.6, 0.6, -1.8, -2.6, -2.7, "7a4a2a", 0 }, { 3, 2.2, 0.6, 2, -1.6, -2.7, "7fd8ff", 0 } },
+	renacer = { { 5, 5, 2, 0, 0, 0, "a640ff", 45 }, { 3.2, 3.2, 2.6, 0, 0, 0, "e6c8ff", 45, "n" }, { 1.6, 6.4, 1.6, -4.2, 0.6, 0, "c88bff", 0 }, { 3, 1.6, 1.6, -4.2, 4, 0, "c88bff", 45 }, { 1.6, 6.4, 1.6, 4.2, -0.6, 0, "c88bff", 0 }, { 3, 1.6, 1.6, 4.2, -4, 0, "c88bff", 45 } },
+	mision = { { 7, 8, 1.2, 0, 0, 0.4, "fff0cc", 0 }, { 8.4, 1.6, 2, 0, 4.2, 0, "d99a4a", 0 }, { 8.4, 1.6, 2, 0, -4.2, 0, "d99a4a", 0 }, { 1.4, 3.6, 0.8, 0, 0.8, -0.4, "ff4f4f", 0 }, { 1.4, 1.3, 0.8, 0, -2, -0.4, "ff4f4f", 0 } },
+	logro = { { 5.6, 4.6, 4, 0, 2, 0, "ffcf2e", 0 }, { 4, 1.6, 3, 0, -1, 0, "f0b01e", 0 }, { 1.6, 2, 1.6, 0, -2.4, 0, "ffcf2e", 0 }, { 5, 1.6, 4, 0, -4, 0, "7a4a2a", 0 }, { 1.2, 3, 1.2, -3.9, 2.4, 0, "f0b01e", 0 }, { 1.2, 3, 1.2, 3.9, 2.4, 0, "f0b01e", 0 }, { 1.8, 1.8, 0.8, 0, 2.2, -2.1, "fff6c8", 45 } },
+	ranking = { { 3, 7.4, 3, 0, -0.6, 0, "ffcf2e", 0 }, { 3, 5, 3, -3.1, -1.8, 0, "c9d2e6", 0 }, { 3, 3.6, 3, 3.1, -2.5, 0, "e0914a", 0 }, { 1.8, 1.8, 1.4, 0, 4.6, 0, "fff3a8", 45, "n" } },
+	casa = { { 6.6, 5, 5, 0, -2, 0, "fff3dc", 0 }, { 6.4, 2, 5.8, -2, 2.2, 0, "ff8a2a", 40 }, { 6.4, 2, 5.8, 2, 2.2, 0, "ff8a2a", -40 }, { 2, 3.4, 0.6, 0, -2.8, -2.7, "7a4a2a", 0 }, { 1.4, 2.4, 1.4, 2.6, 4, 0.6, "c95a3a", 0 } },
+	ajustes = { { 6, 6, 2, 0, 0, 0, "b9b2d6", 0, "c" }, { 2, 9.6, 1.8, 0, 0, 0, "b9b2d6", 0 }, { 2, 9.6, 1.8, 0, 0, 0, "b9b2d6", 60 }, { 2, 9.6, 1.8, 0, 0, 0, "b9b2d6", 120 }, { 2.8, 2.8, 2.4, 0, 0, 0, "4a4170", 0, "c" } },
+	moneda = { { 8.6, 8.6, 1.6, 0, 0, 0, "ffcf2e", 0, "c" }, { 6.6, 6.6, 1.9, 0, 0, 0, "f0a81e", 0, "c" }, { 1.6, 4.4, 2.3, 0, 0, 0, "fff0a8", 0 } },
+	estrella = { { 4.6, 4.6, 2.4, 0, 0, 0, "ffd83a", 0 }, { 4.6, 4.6, 2.4, 0, 0, 0, "ffd83a", 45 }, { 2.6, 2.6, 3, 0, 0, 0, "fff8cc", 45, "n" }, { 2.9, 3, 1.9, -0.00, 3.30, 0, "ffcf2e", 0 }, { 1.6, 2.4, 1.9, -0.00, 4.60, 0, "ffc01e", 0 }, { 2.9, 3, 1.9, -3.14, 1.02, 0, "ffcf2e", 72 }, { 1.6, 2.4, 1.9, -4.37, 1.42, 0, "ffc01e", 72 }, { 2.9, 3, 1.9, -1.94, -2.67, 0, "ffcf2e", 144 }, { 1.6, 2.4, 1.9, -2.70, -3.72, 0, "ffc01e", 144 }, { 2.9, 3, 1.9, 1.94, -2.67, 0, "ffcf2e", 216 }, { 1.6, 2.4, 1.9, 2.70, -3.72, 0, "ffc01e", 216 }, { 2.9, 3, 1.9, 3.14, 1.02, 0, "ffcf2e", 288 }, { 1.6, 2.4, 1.9, 4.37, 1.42, 0, "ffc01e", 288 } },
+}
+
+function C.icono3d(padre: Instance?, nombre: string, tam: number, pos: UDim2, ancla: Vector2?): any
+	local v = C.crear("ViewportFrame", { Name = "Icono", BackgroundTransparency = 1, Size = UDim2.fromOffset(tam, tam), Position = pos, AnchorPoint = ancla or Vector2.zero, LightDirection = Vector3.new(0.5, -1, 0.8), Ambient = Color3.fromRGB(165, 160, 180), LightColor = Color3.fromRGB(255, 250, 240) }, nil)
+	local m = Instance.new("Model")
+	m.Name = "ico_" .. nombre
+	for _, d in ICONOS3D[nombre] do
+		local cf = CFrame.new(d[4], d[5], d[6]) * CFrame.Angles(0, 0, math.rad(d[8]))
+		local p: any = Instance.new("Part")
+		p.Anchored = true
+		p.Material = if d[9] == "n" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Color = hex(d[7])
+		if d[9] == "c" then
+			p.Shape = Enum.PartType.Cylinder
+			p.Size, p.CFrame = Vector3.new(d[3], d[1], d[2]), cf * CFrame.Angles(0, math.pi / 2, 0)
+		else
+			p.Size, p.CFrame = Vector3.new(d[1], d[2], d[3]), cf
+		end
+		p.Parent = m
+	end
+	m.Parent = v
+	local cam = C.crear("Camera", { FieldOfView = 24, CFrame = CFrame.lookAt(Vector3.new(-9, 8, -25), Vector3.zero) }, v)
+	v.CurrentCamera = cam
+	v.Parent = padre
+	return v
+end
+
 function C.visor(padre: Instance?, id: string, props: any, oculto: boolean?): any
 	local v = C.crear("ViewportFrame", { BackgroundTransparency = 1, LightDirection = Vector3.new(0.6, -1, 0.9), Ambient = Color3.fromRGB(150, 150, 165), LightColor = Color3.fromRGB(255, 250, 240) }, nil)
 	for k, x in props do

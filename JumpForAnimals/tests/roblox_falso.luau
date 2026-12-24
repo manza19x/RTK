@@ -27,7 +27,8 @@ local function programar(t, co, ...)
 end
 local function correr(co, ...)
 	local r = table.pack(coroutine.resume(co, ...))
-	if not r[1] then
+	-- leer una instancia destruida falla en lune pero no en Roblox
+	if not r[1] and not string.find(tostring(r[2]), "Instance has been destroyed") then
 		if #M.errores < 4 then
 			print("ERROR:", r[2], debug.traceback(co))
 		end
@@ -187,14 +188,27 @@ met("CollectionService", "GetTagged", function(_, t)
 			end
 		end
 	end
+	if t == "Gira" or t == "Flota" or t == "Lava" then
+		for _, i in ws.Mundo:GetDescendants() do
+			if i.ClassName == "Model" and i:HasTag(t) then
+				table.insert(r, i)
+			end
+		end
+		return r
+	end
 	for _, n in { "Salvajes", "Mundo" } do
 		local f = ws:FindFirstChild(n)
 		if f then
 			mirar(f)
 			if n == "Mundo" then
 				for _, b in f:GetChildren() do
-					if b:HasTag("Base") then
+					if b:HasTag("Base") or b.Name == "Tableros" then
 						mirar(b)
+						for _, h in b:GetChildren() do
+							if h:IsA("Model") then
+								mirar(h)
+							end
+						end
 					end
 				end
 			end
@@ -228,6 +242,11 @@ met("UserInputService", "GetLastInputType", function()
 end)
 met("Sound", "Play", function() end)
 met("ParticleEmitter", "Emit", function() end)
+met("Debris", "AddItem", function() end)
+met("Model", "ScaleTo", function() end)
+met("Players", "GetPlayerByUserId", function(i, id)
+	return if M.jugador and M.jugador.UserId == id then M.jugador else nil
+end)
 met("Workspace", "Raycast", function()
 	return nil
 end)
@@ -241,7 +260,62 @@ met("Workspace", "BulkMoveTo", function(_, p, c)
 	end
 end)
 met("Model", "PivotTo", function(m, cf)
-	m:FindFirstChild("HumanoidRootPart").CFrame = cf
+	local r = m:FindFirstChild("HumanoidRootPart")
+	if r then
+		r.CFrame = cf
+		return
+	end
+	local d = cf * m:GetPivot():Inverse()
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CFrame = d * p.CFrame
+		end
+	end
+end)
+met("Model", "GetPivot", function(m)
+	local s, n = V3.new(), 0
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			s += d.CFrame.Position
+			n += 1
+		end
+	end
+	return CF.new(s / math.max(1, n))
+end)
+met("Workspace", "GetServerTimeNow", function()
+	return 1000 + M.reloj
+end)
+met("Players", "GetNameFromUserIdAsync", function(_, id)
+	return "Usuario" .. id
+end)
+met("HttpService", "JSONEncode", function(_, t)
+	return require("@lune/serde").encode("json", t)
+end)
+met("HttpService", "JSONDecode", function(_, t)
+	return require("@lune/serde").decode("json", t)
+end)
+M.ordenado = {}
+met("DataStoreService", "GetOrderedDataStore", function(_, n)
+	M.ordenado[n] = M.ordenado[n] or {}
+	local t = M.ordenado[n]
+	return {
+		SetAsync = function(_, k, v)
+			assert(v % 1 == 0 and v >= 0 and v < 2 ^ 63)
+			t[k] = v
+		end,
+		GetSortedAsync = function()
+			local l = {}
+			for k, v in t do
+				table.insert(l, { key = k, value = v })
+			end
+			table.sort(l, function(a, b)
+				return a.value > b.value
+			end)
+			return { GetCurrentPage = function()
+				return l
+			end }
+		end,
+	}
 end)
 -- DataStore en memoria, con fallo opcional
 M.almacen, M.sinDatos = {}, false
@@ -325,6 +399,7 @@ function M.ejecutar(script)
 	local f = luau.load(luau.compile(traducir(script.Source), { optimizationLevel = 1, debugLevel = 2 }), { debugName = script:GetFullName(), environment = e })
 	return f()
 end
+M.modulo = pedir
 -- Avanza el reloj; dispara fotogramas.
 function M.avanzar(segundos, dt)
 	dt = dt or 0.05

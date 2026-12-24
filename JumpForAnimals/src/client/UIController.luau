@@ -15,6 +15,8 @@ local C = require(script.Parent.Componentes)
 local Jump = require(script.Parent.JumpController)
 local World = require(script.Parent.WorldController)
 local Sonidos = require(script.Parent.Sonidos)
+local AnimalController = require(script.Parent.AnimalController)
+local DecorController = require(script.Parent.DecorController)
 local jugador = Players.LocalPlayer
 local UI = {}
 
@@ -26,6 +28,9 @@ local abierto: string? = nil
 local pestana = 1
 local escala = 1
 local escalables: { any } = {}
+local et: { [string]: any } = {}
+local mostrado = 0
+local pestanaLogros = "logros"
 
 -- Contenedor anclado a un borde de la pantalla, con su propia escala.
 local function grupo(nombre: string, tam: Vector2, pos: UDim2, ancla: Vector2): any
@@ -91,6 +96,7 @@ end
 
 local function panel(nombre: string, titulo: string, color: Color3, tam: Vector2, pintar: (any) -> ())
 	local m = C.marco(gui, { Name = nombre, Size = OFF(tam.X, tam.Y), Position = ESC(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, ZIndex = 5 }, 22, 4)
+	C.degradado(m, C.Blanco, Color3.fromRGB(205, 196, 235))
 	C.crear("UIScale", {}, m)
 	local cab = C.marco(m, { Name = "Cabecera", Size = U2(1, 0, 0, 56), BackgroundColor3 = color }, 22)
 	C.marco(cab, { Size = U2(1, 0, 0, 22), Position = U2(0, 0, 1, -22), BackgroundColor3 = color })
@@ -118,12 +124,18 @@ end
 
 -- Tarjeta de animal, común al índice y a la mochila.
 local function tarjeta(padre: any, id: string, orden: number, visible: boolean): any
-	local a = Economy.PorId[id]
+	local a, mut = Economy.leer(id)
+	assert(a, "animal desconocido")
 	local r = Config.Rarezas[a.rareza]
 	local f = C.marco(padre, { Name = id, LayoutOrder = orden, BackgroundColor3 = if visible then r.color:Lerp(C.Tinta, 0.45) else C.Tinta }, 16)
-	C.borde(f, 3, if visible then r.color else C.Gris)
+	C.borde(f, 3, if not visible then C.Gris elseif mut then mut.color else r.color)
+	C.degradado(f, C.Blanco, Color3.fromRGB(170, 160, 200))
 	C.visor(f, id, { Size = U2(1, -8, 0, 96), Position = OFF(4, 4) }, not visible)
 	C.texto(f, { Name = "Nombre", Size = U2(1, -8, 0, 34), Position = OFF(4, 100), Text = if visible then a.nombre else "???", TextSize = 16 })
+	if mut then
+		local c = C.marco(f, { Size = OFF(72, 20), Position = OFF(6, 6), BackgroundColor3 = mut.color, ZIndex = 2 }, 8)
+		C.texto(c, { Size = ESC(1, 1), Text = mut.nombre, TextSize = 13, ZIndex = 3 })
+	end
 	C.texto(f, { Name = "Rareza", Size = U2(1, -8, 0, 18), Position = OFF(4, 134), Text = r.nombre, TextSize = 14, TextColor3 = r.color:Lerp(C.Blanco, 0.35) })
 	return f
 end
@@ -152,10 +164,10 @@ local function pintarAnimales(c: any)
 	end)
 	local s = lista(c, { Size = U2(1, 0, 1, -54), Position = OFF(0, 54) })
 	C.crear("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, s)
-	local function seccion(orden: number, titulo: string): any
+	local function seccion(orden: number, titulo: string, alto: number, n: number): any
 		C.texto(s, { Size = U2(1, -12, 0, 26), Text = titulo, TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = orden })
-		local g = C.crear("Frame", { BackgroundTransparency = 1, Size = U2(1, -14, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = orden + 1 }, s)
-		C.crear("UIGridLayout", { CellSize = OFF(150, 226), CellPadding = OFF(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, g)
+		local g = C.crear("Frame", { BackgroundTransparency = 1, Size = U2(1, -14, 0, math.ceil(n / 4) * (alto + 10) + 8), LayoutOrder = orden + 1 }, s)
+		C.crear("UIGridLayout", { CellSize = OFF(150, alto), CellPadding = OFF(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, g)
 		C.crear("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) }, g)
 		return g
 	end
@@ -167,7 +179,7 @@ local function pintarAnimales(c: any)
 	table.sort(puestos, function(a, b)
 		return if a.v == b.v then (tonumber(a.h) or 0) < (tonumber(b.h) or 0) else a.v > b.v
 	end)
-	local g = seccion(1, "En tu base (" .. n .. "/" .. estado.espacios .. ")")
+	local g = seccion(1, "En tu base (" .. n .. "/" .. estado.espacios .. ")", 226, #puestos)
 	for i, x in puestos do
 		local t = tarjeta(g, x.id, i, true)
 		C.texto(t, { Size = U2(1, 0, 0, 20), Position = OFF(0, 153), Text = "$" .. Format.corto(x.v * estado.multiplicador) .. "/s", TextSize = 17, TextColor3 = C.Verde })
@@ -183,7 +195,7 @@ local function pintarAnimales(c: any)
 	table.sort(bolsa, function(a, b)
 		return a.v > b.v
 	end)
-	local g2 = seccion(3, "Mochila (" .. total .. "/" .. Config.Base.mochilaMax .. ")")
+	local g2 = seccion(3, "Mochila (" .. total .. "/" .. Config.Base.mochilaMax .. ")   " .. Config.Fusion.cantidad .. " iguales se fusionan en una mutación", 266, #bolsa)
 	for i, x in bolsa do
 		local t = tarjeta(g2, x.id, i, true)
 		C.texto(t, { Size = OFF(50, 24), Position = U2(1, -54, 0, 4), Text = "x" .. x.n, TextSize = 20, ZIndex = 2 })
@@ -195,6 +207,15 @@ local function pintarAnimales(c: any)
 			pedir("vender", x.id)
 		end)
 		l1.TextSize, l2.TextSize = 16, 15
+		local sig = Economy.siguiente(x.id)
+		local _, sm = Economy.leer(sig or x.id)
+		if sig and sm then
+			local puede = x.n >= Config.Fusion.cantidad
+			local _, l3 = C.boton(t, { Size = U2(1, -12, 0, 38), Position = OFF(6, 222) }, if puede then "Fusionar a " .. sm.nombre else x.n .. "/" .. Config.Fusion.cantidad .. " para " .. sm.nombre, if puede then sm.color else C.Gris, function()
+				pedir("fusionar", x.id)
+			end)
+			l3.TextSize = 14
+		end
 	end
 	if total == 0 then
 		C.texto(s, { Size = U2(1, -12, 0, 40), Text = "Vacía. Los animales que no quepan en tu base irán aquí.", TextSize = 17, TextColor3 = Color3.fromHex("c9c0e6"), LayoutOrder = 5 })
@@ -216,13 +237,20 @@ local function pintarIndice(c: any)
 		cuenta[Economy.PorId[id].bioma] += 1
 		total += 1
 	end
-	local firma = pestana .. ":" .. table.concat(cuenta, ",")
+	local reclamado = estado.biomas[tostring(pestana)] == true
+	local firma = pestana .. ":" .. table.concat(cuenta, ",") .. tostring(reclamado)
 	if firma == paneles.Indice.firma then
 		return
 	end
 	paneles.Indice.firma = firma
 	c:ClearAllChildren()
-	progreso(c, { Size = U2(1, 0, 0, 30) }, total / 64, "Colección completa: " .. total .. "/64", C.Amarillo)
+	progreso(c, { Size = U2(1, -270, 0, 32) }, total / 64, "Colección: " .. total .. "/64", C.Amarillo)
+	local premio = Config.PremioBioma[pestana]
+	local lista8 = cuenta[pestana] == 8 and not reclamado
+	local _, lp = C.boton(c, { Size = OFF(258, 36), Position = U2(1, -258, 0, -2) }, if reclamado then "Premio reclamado" else "8/8: +" .. premio.estrellas .. " estrellas y título", if lista8 then C.Verde else C.Gris, function()
+		pedir("bioma", pestana)
+	end)
+	lp.TextSize = 16
 	for b, B in Config.Biomas do
 		local bt, t = C.boton(c, { Size = U2(0.125, -6, 0, 50), Position = U2((b - 1) / 8, 0, 0, 40) }, (if b == 8 then "Secreta" else B.nombre) .. "\n" .. cuenta[b] .. "/8", if b == pestana then B.color else C.Panel2, function()
 			pestana = b
@@ -305,12 +333,177 @@ local function pintarRenacer(c: any)
 	end)
 end
 
+local function hora(seg: number): string
+	return math.floor(seg / 3600) .. " h " .. math.floor(seg % 3600 / 60) .. " min"
+end
+
+local MISION = {}
+for _, m in Config.Misiones.lista do
+	MISION[m.id] = m
+end
+
+local function pintarMisiones(c: any)
+	local firma = {}
+	for _, m in estado.misiones.lista do
+		table.insert(firma, m.id .. math.floor(m.n) .. tostring(m.reclamada))
+	end
+	local f = table.concat(firma, ",") .. math.floor(os.time() / 60)
+	if f == paneles.Misiones.firma then
+		return
+	end
+	paneles.Misiones.firma = f
+	c:ClearAllChildren()
+	C.texto(c, { Size = U2(1, 0, 0, 24), Text = "Misiones nuevas en " .. hora(86400 - os.time() % 86400), TextSize = 18, TextColor3 = Color3.fromHex("d8d0f0") })
+	for i, m in estado.misiones.lista do
+		local d = MISION[m.id]
+		local lista_ = m.n >= m.meta
+		local q = C.marco(c, { Size = U2(1, 0, 0, 86), Position = OFF(0, 32 + (i - 1) * 96), BackgroundColor3 = C.Panel2 }, 16)
+		C.texto(q, { Size = U2(1, -220, 0, 30), Position = OFF(16, 10), Text = string.format(d.texto, Format.miles(m.meta)), TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left })
+		progreso(q, { Size = U2(1, -226, 0, 26), Position = OFF(16, 46) }, m.n / m.meta, Format.miles(math.floor(m.n)) .. "/" .. Format.miles(m.meta), C.Azul)
+		C.icono3d(q, "estrella", 34, U2(1, -196, 0, 26))
+		C.texto(q, { Size = OFF(34, 30), Position = U2(1, -164, 0, 28), Text = tostring(d.estrellas), TextSize = 22, TextColor3 = C.Amarillo })
+		C.boton(q, { Size = OFF(118, 54), Position = U2(1, -128, 0, 16) }, if m.reclamada then "Hecha" elseif lista_ then "Reclamar" else "En curso", if lista_ and not m.reclamada then C.Verde else C.Gris, function()
+			pedir("mision", i)
+		end)
+	end
+end
+
+local function valorLogro(dato: string): number
+	if dato == "indice" then
+		local n = 0
+		for _ in estado.indice do
+			n += 1
+		end
+		return n
+	elseif dato == "record" then
+		return math.max(estado.record or 0, (jugador:GetAttribute("Record") or 0) :: number)
+	end
+	return estado[dato] or 0
+end
+
+local function pintarLogros(c: any)
+	local f = { pestanaLogros, estado.titulo }
+	for _, l in Config.Logros do
+		table.insert(f, tostring(estado.logros[l.id]) .. math.floor(math.min(l.meta, valorLogro(l.dato)) / l.meta * 40))
+	end
+	for t in estado.titulos do
+		table.insert(f, t)
+	end
+	local firma = table.concat(f, ",")
+	if firma == paneles.Logros.firma then
+		return
+	end
+	paneles.Logros.firma = firma
+	c:ClearAllChildren()
+	for i, x in { { "logros", "Logros" }, { "titulos", "Títulos" } } do
+		C.boton(c, { Size = OFF(170, 44), Position = OFF((i - 1) * 182, 0) }, x[2], if pestanaLogros == x[1] then C.Amarillo else C.Panel2, function()
+			pestanaLogros = x[1]
+			paneles.Logros.pintar()
+		end)
+	end
+	local s = lista(c, { Size = U2(1, 0, 1, -54), Position = OFF(0, 54) })
+	C.crear("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, s)
+	if pestanaLogros == "logros" then
+		for i, l in Config.Logros do
+			local v = valorLogro(l.dato)
+			local hecho, listo_ = estado.logros[l.id] == true, v >= l.meta
+			local q = C.marco(s, { Size = U2(1, -14, 0, 74), BackgroundColor3 = if hecho then Color3.fromHex("2d4a3a") else C.Panel2, LayoutOrder = if listo_ and not hecho then i elseif hecho then 200 + i else 100 + i }, 14)
+			C.texto(q, { Size = U2(1, -220, 0, 26), Position = OFF(14, 6), Text = l.nombre .. (if l.titulo then "  (título: " .. l.titulo .. ")" else ""), TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left })
+			progreso(q, { Size = U2(1, -226, 0, 24), Position = OFF(14, 40) }, v / l.meta, l.texto .. "  " .. Format.miles(math.min(v, l.meta)) .. "/" .. Format.miles(l.meta), if hecho then C.Verde else C.Azul)
+			C.icono3d(q, "estrella", 30, U2(1, -194, 0, 22))
+			C.texto(q, { Size = OFF(40, 30), Position = U2(1, -164, 0, 22), Text = tostring(l.estrellas), TextSize = 20, TextColor3 = C.Amarillo })
+			C.boton(q, { Size = OFF(112, 48), Position = U2(1, -120, 0, 13) }, if hecho then "Hecho" elseif listo_ then "Reclamar" else "En curso", if listo_ and not hecho then C.Verde else C.Gris, function()
+				pedir("logro", l.id)
+			end)
+		end
+	else
+		local hay = 0
+		for t in estado.titulos do
+			hay += 1
+			local puesto = estado.titulo == t
+			local q = C.marco(s, { Size = U2(1, -14, 0, 58), BackgroundColor3 = C.Panel2, LayoutOrder = hay }, 14)
+			local l = C.texto(q, { Size = U2(1, -160, 1, 0), Position = OFF(16, 0), Text = t, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left })
+			C.degradado(l, Color3.fromHex("fff3a8"), Color3.fromHex("ff9b1a"))
+			C.boton(q, { Size = OFF(124, 44), Position = U2(1, -132, 0, 7) }, if puesto then "Quitar" else "Usar", if puesto then C.Rosa else C.Verde, function()
+				pedir("titulo", t)
+			end)
+		end
+		if hay == 0 then
+			C.texto(s, { Size = U2(1, -14, 0, 60), Text = "Aún no tienes títulos. Se ganan con logros y completando biomas.", TextSize = 19 })
+		end
+	end
+end
+
+local function pintarRanking(c: any)
+	local datos = World.clasificacion
+	local f = {}
+	for t, l in datos do
+		for _, x in l do
+			table.insert(f, t .. x.n .. x.v)
+		end
+	end
+	table.sort(f)
+	local firma = table.concat(f, ",") .. "-"
+	if firma == paneles.Ranking.firma then
+		return
+	end
+	paneles.Ranking.firma = firma
+	c:ClearAllChildren()
+	for i, t in { "record", "ingresos", "indice" } do
+		local q = C.marco(c, { Size = U2(1 / 3, -8, 1, 0), Position = U2((i - 1) / 3, 4, 0, 0), BackgroundColor3 = C.Panel2 }, 16)
+		C.texto(q, { Size = U2(1, 0, 0, 34), Position = OFF(0, 6), Text = World.TABLAS[t], TextSize = 22, TextColor3 = C.Amarillo })
+		local l = datos[t] or {}
+		for k = 1, math.min(10, #l) do
+			local e = C.marco(q, { Size = U2(1, -16, 0, 32), Position = OFF(8, 44 + (k - 1) * 36), BackgroundColor3 = if k == 1 then Color3.fromHex("a87b0c") elseif k <= 3 then C.Gris else C.Panel }, 9)
+			C.texto(e, { Size = U2(0.6, -8, 1, 0), Position = OFF(8, 0), Text = k .. ". " .. tostring(l[k].n), TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+			C.texto(e, { Size = U2(0.4, -6, 1, 0), Position = ESC(0.6, 0), Text = World.valor(t, l[k].v), TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = C.Verde })
+		end
+		if #l == 0 then
+			C.texto(q, { Size = U2(1, -16, 0, 50), Position = OFF(8, 60), Text = "Cargando...", TextSize = 17 })
+		end
+	end
+end
+
+local function pintarBase(c: any)
+	local f = { estado.estrellas, estado.nivelBase, estado.espacios }
+	for _, d in Config.Decoraciones do
+		table.insert(f, tostring(estado.decor[d.id]))
+	end
+	local firma = table.concat(f, ",")
+	if firma == paneles.Base.firma then
+		return
+	end
+	paneles.Base.firma = firma
+	c:ClearAllChildren()
+	C.boton(c, { Size = OFF(170, 46) }, "Ir a mi base", C.Azul, function()
+		pedir("volver")
+		UI.abrir(nil)
+	end)
+	C.boton(c, { Size = OFF(170, 46), Position = OFF(182, 0) }, "Cobrar todo", C.Verde, function()
+		pedir("cobrar")
+	end)
+	C.icono3d(c, "estrella", 40, U2(1, -124, 0, 2))
+	C.texto(c, { Size = OFF(80, 40), Position = U2(1, -82, 0, 3), Text = tostring(estado.estrellas), TextSize = 28, TextColor3 = C.Amarillo, TextXAlignment = Enum.TextXAlignment.Left })
+	C.texto(c, { Size = U2(1, 0, 0, 26), Position = OFF(0, 54), Text = "Decora tu base con estrellas de misiones y logros", TextSize = 18, TextColor3 = Color3.fromHex("d8d0f0") })
+	local g = C.crear("Frame", { BackgroundTransparency = 1, Size = U2(1, 0, 1, -88), Position = OFF(0, 88) }, c)
+	C.crear("UIGridLayout", { CellSize = U2(0.25, -10, 0, 126), CellPadding = OFF(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, g)
+	for i, d in Config.Decoraciones do
+		local tiene, puesta = estado.decor[d.id] ~= nil, estado.decor[d.id] == true
+		local q = C.marco(g, { Name = d.id, LayoutOrder = i, BackgroundColor3 = if puesta then Color3.fromHex("2d4a3a") else C.Panel2 }, 16)
+		C.borde(q, 3, if puesta then C.Verde else C.Gris)
+		C.texto(q, { Size = U2(1, -12, 0, 44), Position = OFF(6, 8), Text = d.nombre, TextSize = 18 })
+		C.boton(q, { Size = U2(1, -20, 0, 48), Position = OFF(10, 66) }, if puesta then "Quitar" elseif tiene then "Poner" else d.precio .. " estrellas", if puesta then C.Rosa elseif tiene then C.Azul elseif estado.estrellas >= d.precio then C.Verde else C.Gris, function()
+			pedir("decorar", d.id)
+		end)
+	end
+end
+
 local AJUSTES = { { "sonido", "Sonidos" }, { "efectos", "Efectos y partículas" }, { "camara", "Movimiento de cámara" } }
 local function aplicarAjustes()
 	local a = estado.ajustes
 	Sonidos.activo = a.sonido
 	Jump.ajustes.efectos, Jump.ajustes.camara = a.efectos, a.camara
-	World.efectos = a.efectos
+	World.efectos, AnimalController.efectos, DecorController.efectos = a.efectos, a.efectos, a.efectos
 end
 
 local function pintarAjustes(c: any)
@@ -326,35 +519,55 @@ local function pintarAjustes(c: any)
 end
 
 -- ---------- pantalla principal
-local et: { [string]: any } = {}
 local TORRE = 340
 
 local function construirHud()
 	-- dinero
 	local arriba = grupo("Arriba", Vector2.new(330, 58), U2(0.5, 0, 0, 10), Vector2.new(0.5, 0))
 	local d = C.marco(arriba, { Name = "Dinero", Size = ESC(1, 1) }, 20, 4)
-	C.icono(d, "moneda", 42, OFF(9, 8))
+	C.degradado(d, C.Blanco, Color3.fromRGB(190, 180, 220))
+	C.icono3d(d, "moneda", 46, OFF(7, 6))
+	local e = C.marco(arriba, { Name = "Estrellas", Size = OFF(96, 46), Position = U2(1, 8, 0, 6) }, 18, 4)
+	C.icono3d(e, "estrella", 34, OFF(5, 6))
+	et.estrellas = C.texto(e, { Size = U2(1, -44, 1, 0), Position = OFF(40, 0), TextSize = 23, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.Amarillo })
+	et.clima = C.marco(arriba, { Name = "Clima", Size = OFF(330, 28), Position = OFF(0, 66), BackgroundColor3 = C.Tinta, Visible = false }, 10, 3)
+	et.climaT = C.texto(et.clima, { Size = ESC(1, 1), TextSize = 16 })
 	et.dinero = C.texto(d, { Size = U2(1, -66, 0, 32), Position = OFF(58, 4), TextSize = 29, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.Amarillo })
 	et.ps = C.texto(d, { Size = U2(1, -66, 0, 18), Position = OFF(58, 35), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.Verde })
 
 	-- menú
-	local menu = { { "Animales", "pata", C.Rosa }, { "Indice", "libro", C.Azul }, { "Tienda", "tienda", C.Verde }, { "Renacer", "renacer", Color3.fromHex("a640ff") }, { "Ajustes", "ajustes", C.Gris } }
-	local izq = grupo("Menu", Vector2.new(146, 254), U2(0, 14, 0.5, -20), Vector2.new(0, 0.5))
+	local MORADO = Color3.fromHex("a640ff")
+	local menu: { { any } } = {
+		{ "Animales", "pata", C.Rosa, "Animales" }, { "Indice", "libro", C.Azul, "Índice" },
+		{ "Tienda", "tienda", C.Verde, "Tienda" }, { "Base", "casa", Color3.fromHex("ff9b1a"), "Mi base" },
+		{ "Misiones", "mision", Color3.fromHex("ff6a3d"), "Misiones" }, { "Logros", "logro", Color3.fromHex("e0a800"), "Logros" },
+		{ "Renacer", "renacer", MORADO, "Renacer" }, { "Ranking", "ranking", Color3.fromHex("22b8a8"), "Ranking" },
+		{ "Ajustes", "ajustes", C.Gris, "Ajustes" },
+	}
+	local izq = grupo("Menu", Vector2.new(140, 380), U2(0, 12, 0.5, -34), Vector2.new(0, 0.5))
+	et.punto, et.menu, et.izq = {}, {}, izq
 	for i, x in menu do
-		local b = C.boton(izq, { Name = x[1], Size = OFF(66, 66), Position = OFF(4 + ((i - 1) % 2) * 78, math.floor((i - 1) / 2) * 88) }, "", x[3] :: Color3, function()
-			UI.abrir(x[1] :: string)
+		local b = C.boton(izq, { Name = x[1], Size = OFF(60, 60), Position = OFF(4 + ((i - 1) % 2) * 72, math.floor((i - 1) / 2) * 76) }, "", x[3], function()
+			UI.abrir(x[1])
 		end)
-		C.icono(b.Cara, x[2] :: string, 34, ESC(0.5, 0.42), Vector2.new(0.5, 0.5))
-		C.texto(b, { Size = OFF(86, 18), Position = U2(0.5, -43, 1, -12), Text = if x[1] == "Indice" then "Índice" else x[1], TextSize = 15, ZIndex = 3 })
+		et.menu[i] = b
+		local ic = C.icono3d(b.Cara, x[2], 46, ESC(0.5, 0.45), Vector2.new(0.5, 0.5))
+		b.MouseEnter:Connect(function()
+			TweenService:Create(ic, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Rotation = 12, Size = OFF(54, 54) }):Play()
+		end)
+		b.MouseLeave:Connect(function()
+			TweenService:Create(ic, TweenInfo.new(0.18), { Rotation = 0, Size = OFF(46, 46) }):Play()
+		end)
+		C.texto(b, { Size = OFF(82, 16), Position = U2(0.5, -41, 1, -11), Text = x[4], TextSize = 14, ZIndex = 3 })
+		-- punto rojo cuando hay algo que reclamar
+		local p = C.marco(b, { Name = "Punto", Size = OFF(18, 18), Position = U2(1, -12, 0, -6), BackgroundColor3 = Color3.fromHex("ff3344"), Visible = false, ZIndex = 4 }, 9, 2)
+		C.texto(p, { Size = ESC(1, 1), Text = "!", TextSize = 14, ZIndex = 5 })
+		et.punto[x[1]] = p
 	end
-	local v = C.boton(izq, { Name = "Volver", Size = OFF(66, 66), Position = OFF(82, 176) }, "", Color3.fromHex("ff9b1a"), function()
-		pedir("volver")
-	end)
-	C.icono(v.Cara, "casa", 34, ESC(0.5, 0.42), Vector2.new(0.5, 0.5))
-	C.texto(v, { Size = OFF(86, 18), Position = U2(0.5, -43, 1, -12), Text = "Mi base", TextSize = 15, ZIndex = 3 })
 
 	-- torre de biomas: marca tu altura y sirve para elegir hasta dónde saltar
 	local der = grupo("Derecha", Vector2.new(156, TORRE + 78), U2(1, -14, 0.44, 0), Vector2.new(1, 0.5))
+	et.der = der
 	local t = C.marco(der, { Name = "Torre", Size = OFF(44, TORRE), Position = OFF(112, 78) }, 14, 4)
 	et.tramos = {}
 	for b, B in Config.Biomas do
@@ -372,13 +585,17 @@ local function construirHud()
 		end)
 	end
 	et.flecha = C.marco(t, { Name = "Tu", Size = OFF(20, 20), AnchorPoint = Vector2.new(0.5, 0.5), Position = OFF(-6, TORRE), BackgroundColor3 = C.Amarillo, Rotation = 45, ZIndex = 4 }, 4, 3)
+	-- línea de altura máxima que alcanzas
+	et.tope = C.marco(t, { Name = "Tope", Size = U2(1, 8, 0, 4), Position = OFF(-4, TORRE), BackgroundColor3 = C.Verde, ZIndex = 3 }, 2, 1)
 	local a = C.marco(der, { Name = "Altura", Size = OFF(156, 66) }, 16, 4)
+	C.degradado(a, C.Blanco, Color3.fromRGB(190, 180, 220))
 	et.altura = C.texto(a, { Size = U2(1, -12, 0, 30), Position = OFF(6, 5), TextSize = 23 })
 	et.record = C.texto(a, { Size = U2(1, -12, 0, 20), Position = OFF(6, 38), TextSize = 15, TextColor3 = C.Amarillo })
 
 	-- mejora de salto siempre a mano
 	local abajo = grupo("Abajo", Vector2.new(420, 74), U2(0.5, 0, 1, -12), Vector2.new(0.5, 1))
 	local s = C.marco(abajo, { Name = "Salto", Size = ESC(1, 1) }, 20, 4)
+	C.degradado(s, C.Blanco, Color3.fromRGB(190, 180, 220))
 	et.nivel = C.texto(s, { Size = OFF(170, 28), Position = OFF(16, 9), TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left })
 	et.llega = C.texto(s, { Size = OFF(178, 22), Position = OFF(16, 39), TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromHex("d8d0f0") })
 	et.mejorar, et.precio = C.boton(s, { Name = "Mejorar", Size = OFF(150, 56), Position = OFF(194, 9) }, "", C.Verde, function()
@@ -388,11 +605,30 @@ local function construirHud()
 		pedir("salto", 10)
 	end)
 
-	avisos = grupo("Avisos", Vector2.new(440, 220), ESC(0.5, 0.14), Vector2.new(0.5, 0))
+	avisos = grupo("Avisos", Vector2.new(440, 220), ESC(0.5, 0.17), Vector2.new(0.5, 0))
 	avisos.ZIndex = 7
 	C.crear("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, avisos)
+	-- guía del tutorial
+	local gu = grupo("Guia", Vector2.new(520, 64), U2(0.5, 0, 1, -104), Vector2.new(0.5, 1))
+	et.guia = C.marco(gu, { Name = "Tutorial", Size = ESC(1, 1), BackgroundColor3 = Color3.fromHex("1f57ad"), Visible = false }, 16, 4)
+	et.guiaT = C.texto(et.guia, { Size = U2(1, -128, 1, 0), Position = OFF(14, 0), TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left })
+	local _, sl = C.boton(et.guia, { Size = OFF(98, 40), Position = U2(1, -108, 0, 12) }, "Saltar guía", C.Gris, function()
+		pedir("saltarTutorial")
+	end)
+	sl.TextSize = 15
 	et.zona = C.texto(grupo("Letrero", Vector2.new(700, 70), ESC(0.5, 0.3), Vector2.new(0.5, 0.5)), { Name = "Zona", Size = OFF(700, 70), TextSize = 56, TextTransparency = 1 })
 	et.zona.UIStroke.Transparency = 1
+end
+
+local function enTorre(h: number): number
+	local B = Config.Biomas
+	for b = #B, 1, -1 do
+		if h >= B[b].altura then
+			local sig = B[b + 1] and B[b + 1].altura or B[b].altura + 20000
+			return TORRE - (b - 1 + math.clamp((h - B[b].altura) / (sig - B[b].altura), 0, 1)) * TORRE / 8
+		end
+	end
+	return TORRE
 end
 
 function UI.refrescar()
@@ -400,7 +636,19 @@ function UI.refrescar()
 		return
 	end
 	local d = dinero()
-	et.dinero.Text = "$" .. Format.corto(d)
+	et.estrellas.Text = tostring(estado.estrellas)
+	local mi, lo, bi = false, false, false
+	for _, m in estado.misiones.lista do
+		mi = mi or (m.n >= m.meta and not m.reclamada)
+	end
+	for _, l in Config.Logros do
+		lo = lo or (not estado.logros[l.id] and valorLogro(l.dato) >= l.meta)
+	end
+	for b = 1, 8 do
+		bi = bi or (not estado.biomas[tostring(b)] and Economy.biomaCompleto(estado.indice, b))
+	end
+	et.punto.Misiones.Visible, et.punto.Logros.Visible, et.punto.Indice.Visible = mi, lo, bi
+	et.punto.Renacer.Visible = estado.salto >= Economy.nivelRebirth(estado.rebirths)
 	et.ps.Text = "+$" .. Format.corto((jugador:GetAttribute("PorSegundo") or 0) :: number) .. "/s   Por cobrar $" .. Format.corto((jugador:GetAttribute("Pendiente") or 0) :: number)
 	local tope = estado.salto >= Config.Salto.nivelMax
 	local c = Economy.costeSalto(estado.salto)
@@ -415,36 +663,84 @@ function UI.refrescar()
 		x.b.BackgroundColor3 = if libre then Config.Biomas[b].color else Config.Biomas[b].color:Lerp(C.Tinta, 0.72)
 		x.borde.Enabled = Jump.destino == b
 	end
+	et.tope.Position = OFF(-4, enTorre(alcanza) - 2)
 	if abierto then
 		paneles[abierto].pintar()
 	end
 end
 
-local function pintarAltura()
+local textos: { [any]: string } = {}
+local function escribir(l: any, t: string) -- solo toca la interfaz si el texto cambia
+	if textos[l] ~= t then
+		textos[l] = t
+		l.Text = t
+	end
+end
+
+local function cadaFotograma(dt: number)
 	local h = Jump.altura
-	et.altura.Text = Format.miles(h) .. " studs"
-	et.record.Text = "Récord " .. Format.miles(math.max(h, (jugador:GetAttribute("Record") or 0) :: number))
-	local B = Config.Biomas
-	local y = TORRE
-	for b = #B, 1, -1 do
-		if h >= B[b].altura then
-			local sig = B[b + 1] and B[b + 1].altura or B[b].altura + 20000
-			y = TORRE - (b - 1 + math.clamp((h - B[b].altura) / (sig - B[b].altura), 0, 1)) * TORRE / 8
-			break
+	escribir(et.altura, Format.miles(h) .. " studs")
+	escribir(et.record, "Récord " .. Format.miles(math.max(h, (jugador:GetAttribute("Record") or 0) :: number)))
+	et.flecha.Position = OFF(-6, enTorre(h))
+	-- contador de dinero animado
+	local real = dinero()
+	mostrado = if math.abs(real - mostrado) < math.max(1, real * 0.001) then real else mostrado + (real - mostrado) * math.min(1, dt * 9)
+	escribir(et.dinero, "$" .. Format.corto(mostrado))
+	-- clima y estampida
+	local id, fin = workspace:GetAttribute("Clima"), workspace:GetAttribute("ClimaFin")
+	local est = workspace:GetAttribute("Estampida")
+	local txt, col = nil, C.Amarillo
+	if type(est) == "number" then
+		txt, col = "¡Estampida en " .. Config.Biomas[est].nombre .. "!", C.Rosa
+	elseif id and type(fin) == "number" then
+		for _, c in Config.Clima.tipos do
+			if c.id == id then
+				txt, col = c.nombre .. ": " .. c.texto .. "  " .. math.max(0, math.ceil(fin - workspace:GetServerTimeNow())) .. " s", c.color
+			end
 		end
 	end
-	et.flecha.Position = OFF(-6, y)
+	et.clima.Visible = txt ~= nil
+	if txt then
+		escribir(et.climaT, txt)
+		et.climaT.TextColor3 = col:Lerp(C.Blanco, 0.3)
+	end
+end
+
+-- Celebración al batir tu récord de altura.
+function UI.record(altura: number)
+	Sonidos.tocar("record", 1.7)
+	local g = grupo("Record", Vector2.new(560, 120), ESC(0.5, 0.36), Vector2.new(0.5, 0.5))
+	local e0 = g.UIScale
+	local t = C.texto(g, { Size = U2(1, 0, 0, 66), Text = "¡Nuevo récord!", TextSize = 60 })
+	C.degradado(t, Color3.fromHex("fff3a8"), Color3.fromHex("ff9b1a"))
+	C.texto(g, { Size = U2(1, 0, 0, 40), Position = OFF(0, 68), Text = Format.miles(altura) .. " studs", TextSize = 34 })
+	if Jump.ajustes.efectos then
+		for i = 1, 22 do -- confeti
+			local p = C.marco(g, { Size = OFF(10, 14), Position = ESC(0.5, 0.4), BackgroundColor3 = Color3.fromHSV(i / 22, 0.7, 1), Rotation = i * 40, ZIndex = 0 }, 3)
+			local a = i / 22 * 6.28
+			TweenService:Create(p, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = U2(0.5, math.sin(a) * 330, 0.4, math.cos(a) * 190 + 60), Rotation = i * 40 + 360, BackgroundTransparency = 1 }):Play()
+		end
+	end
+	e0.Scale = 0
+	TweenService:Create(e0, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = escala }):Play()
+	task.delay(1.9, function()
+		TweenService:Create(e0, TweenInfo.new(0.2), { Scale = 0 }):Play()
+		task.wait(0.22)
+		table.remove(escalables, table.find(escalables, e0) or #escalables)
+		g:Destroy()
+	end)
 end
 
 -- Ventana grande cuando descubres un animal nuevo.
 function UI.nuevo(id: string)
-	local a = Economy.PorId[id]
+	local a = Economy.leer(id)
+	assert(a, "animal desconocido")
 	local r = Config.Rarezas[a.rareza]
 	local f = C.marco(gui, { Name = "Nuevo", Size = OFF(290, 330), Position = ESC(0.5, 0.46), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = r.color:Lerp(C.Tinta, 0.5), ZIndex = 8 }, 26)
 	C.borde(f, 6, r.color)
 	C.texto(f, { Size = U2(1, 0, 0, 44), Position = OFF(0, 8), Text = "¡Nuevo animal!", TextSize = 32, TextColor3 = C.Amarillo, ZIndex = 9 })
 	C.visor(f, id, { Size = U2(1, -20, 0, 190), Position = OFF(10, 50), ZIndex = 9 })
-	C.texto(f, { Size = U2(1, -10, 0, 34), Position = OFF(5, 242), Text = a.nombre, TextSize = 26, ZIndex = 9 })
+	C.texto(f, { Size = U2(1, -10, 0, 34), Position = OFF(5, 242), Text = Economy.nombre(id), TextSize = 26, ZIndex = 9 })
 	C.texto(f, { Size = U2(1, 0, 0, 24), Position = OFF(0, 276), Text = r.nombre .. "  $" .. Format.corto(Economy.ingreso(id)) .. "/s", TextSize = 20, TextColor3 = r.color:Lerp(C.Blanco, 0.4), ZIndex = 9 })
 	local e = C.crear("UIScale", { Scale = 0 }, f)
 	TweenService:Create(e, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = escala }):Play()
@@ -471,10 +767,22 @@ local function anunciarZona(b: number)
 	end)
 end
 
+UI.guia = function(texto: string?)
+	et.guia.Visible = texto ~= nil
+	if texto then
+		et.guiaT.Text = texto
+	end
+end
+UI.alRecibir = function(_estado: any) end
+UI.botonMejorar = function(): any
+	return et.mejorar
+end
+
 function UI.recibir(nuevo: any)
 	estado = nuevo
 	aplicarAjustes()
 	UI.refrescar()
+	UI.alRecibir(nuevo)
 end
 
 function UI.iniciar()
@@ -490,6 +798,10 @@ function UI.iniciar()
 	panel("Tienda", "Tienda", C.Verde, Vector2.new(640, 440), pintarTienda)
 	panel("Renacer", "Renacer", Color3.fromHex("a640ff"), Vector2.new(560, 336), pintarRenacer)
 	panel("Ajustes", "Ajustes", C.Gris, Vector2.new(500, 300), pintarAjustes)
+	panel("Misiones", "Misiones diarias", Color3.fromHex("ff6a3d"), Vector2.new(660, 404), pintarMisiones)
+	panel("Logros", "Logros y títulos", Color3.fromHex("e0a800"), Vector2.new(700, 520), pintarLogros)
+	panel("Ranking", "Clasificación mundial", Color3.fromHex("22b8a8"), Vector2.new(820, 490), pintarRanking)
+	panel("Base", "Mi base", Color3.fromHex("ff9b1a"), Vector2.new(700, 440), pintarBase)
 	gui.Parent = jugador:WaitForChild("PlayerGui")
 
 	local cam = workspace.CurrentCamera
@@ -499,6 +811,16 @@ function UI.iniciar()
 		for _, e in escalables do
 			e.Scale = escala
 		end
+		-- en pantallas bajas (celular) el menú sube y se pone en dos filas: deja libre el joystick
+		local bajo = v.Y < 520
+		local col = if bajo then 5 else 2
+		et.izq.AnchorPoint = if bajo then Vector2.zero else Vector2.new(0, 0.5)
+		et.izq.Position = if bajo then OFF(8, 4) else U2(0, 12, 0.5, -34)
+		et.izq.Size = if bajo then OFF(360, 156) else OFF(140, 380)
+		for i, b in et.menu do
+			b.Position = OFF(4 + ((i - 1) % col) * 72, math.floor((i - 1) / col) * 76)
+		end
+		et.der.Position = U2(1, -14, if bajo then 0.38 else 0.44, 0)
 		for _, p in paneles do
 			p.marco.UIScale.Scale = escala
 		end
@@ -513,23 +835,41 @@ function UI.iniciar()
 			Sonidos.tocar("cobro", 1.4)
 			UI.aviso("+$" .. Format.corto(x))
 		elseif tipo == "captura" then
-			Sonidos.tocar("captura", 1 + Economy.PorId[x].rareza * 0.08)
+			local a, m = Economy.leer(x)
+			assert(a, "animal desconocido")
+			Sonidos.tocar("captura", 1 + a.rareza * 0.08)
+			esNuevo = esNuevo or m ~= nil
 			if esNuevo then
 				UI.nuevo(x)
 			else
-				UI.aviso("Atrapaste " .. Economy.PorId[x].nombre)
+				UI.aviso("Atrapaste " .. Economy.nombre(x))
 			end
 		end
 	end)
 	for _, a in { "Dinero", "Pendiente", "PorSegundo" } do
 		jugador:GetAttributeChangedSignal(a):Connect(UI.refrescar)
 	end
-	RunService.RenderStepped:Connect(pintarAltura)
+	RunService.RenderStepped:Connect(cadaFotograma)
+	Jump.alRecord = UI.record
+	-- lo que falta por cobrar, flotando sobre la placa de tu base
+	local bb = C.crear("BillboardGui", { Name = "PorCobrar", Size = OFF(240, 64), StudsOffsetWorldSpace = Vector3.new(0, 9.5, 0), MaxDistance = 130, LightInfluence = 0, ResetOnSpawn = false }, jugador:WaitForChild("PlayerGui"))
+	C.texto(bb, { Size = U2(1, 0, 0, 24), Text = "Pisa para cobrar", TextSize = 19 })
+	local bt = C.texto(bb, { Size = U2(1, 0, 0, 36), Position = OFF(0, 24), TextSize = 32, TextColor3 = C.Verde })
+	task.spawn(function()
+		while true do
+			local mundo = workspace:FindFirstChild("Mundo")
+			local base = mundo and mundo:FindFirstChild("Base" .. tostring(jugador:GetAttribute("Base")))
+			bb.Adornee = base and base:FindFirstChild("Cobro") or nil
+			bt.Text = "$" .. Format.corto((jugador:GetAttribute("Pendiente") or 0) :: number)
+			task.wait(0.4)
+		end
+	end)
 	World.alCambiar = anunciarZona
 
 	local teclas: { { any } } = {
 		{ "Animales", Enum.KeyCode.One, Enum.KeyCode.DPadLeft }, { "Indice", Enum.KeyCode.Two, Enum.KeyCode.DPadRight },
-		{ "Tienda", Enum.KeyCode.Three, Enum.KeyCode.DPadUp }, { "Renacer", Enum.KeyCode.Four }, { "Ajustes", Enum.KeyCode.Five },
+		{ "Tienda", Enum.KeyCode.Three, Enum.KeyCode.DPadUp }, { "Base", Enum.KeyCode.Four }, { "Misiones", Enum.KeyCode.Five, Enum.KeyCode.ButtonSelect },
+		{ "Logros", Enum.KeyCode.Six }, { "Renacer", Enum.KeyCode.Seven }, { "Ranking", Enum.KeyCode.Eight }, { "Ajustes", Enum.KeyCode.Nine },
 	}
 	for _, k in teclas do
 		ContextActionService:BindAction("Panel" .. k[1], function(_, fase)
