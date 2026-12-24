@@ -11,7 +11,7 @@ Se conservan alturas, posiciones de las islas, precios, probabilidades, rarezas 
 - **Mutaciones:** Golden x2, Diamond x4, Rainbow x8, Galaxy x20.
 - **Fusión:** 4 iguales de la mochila dan 1 con la mutación siguiente.
 - **Clima:** cinco tipos, cada 3 a 5 minutos. **Estampidas:** un bioma recibe solo Epic o mejores durante un minuto.
-- **Misiones diarias, 16 logros, 18 títulos y premios por completar cada bioma.** Dan estrellas, que no se compran.
+- **Misiones diarias, 16 logros, 19 títulos y premios por completar cada bioma.** Dan estrellas, que no se compran.
 - **Bases:** 5 aspectos por nivel, pedestales, cartel con nombre y avatar, luces y 8 decoraciones por estrellas.
 - **Clasificaciones mundiales:** altura, dinero por segundo y animales. En la plaza y en el menú.
 - **Tutorial** de 4 pasos. Quien ya había jugado no lo ve.
