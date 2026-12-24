@@ -4,14 +4,14 @@ Juego de Roblox: saltar, atrapar animales, ganar dinero, mejorar el salto y lleg
 Hay 8 biomas, 64 animales (8 por bioma, uno de cada rareza) y hasta 8 jugadores por servidor.
 
 ## Jugar ya
-1. Abre `export/JumpForAnimals.rbxl` en Roblox Studio.
+1. Abre `export/JumpForAnimals_v4.rbxl` en Roblox Studio.
 2. Pulsa **Play** (F5). Para probar con varios jugadores: pestaña **Test > Clients and Servers > 2 Players > Start**.
 
 En Studio sin publicar no se guarda la partida y sale un aviso en la consola. Para guardar: publica el juego y activa
 **Game Settings > Security > Enable Studio Access to API Services**.
 
 ## Versión 2
-La versión original está en `export/JumpForAnimals_v1_original.rbxl`. Los cambios y lo que falta por comprobar, en `CAMBIOS.md`.
+La versión original está en `export/JumpForAnimals_v1_original.rbxl`. Los cambios y lo que falta por comprobar, en `CAMBIOS.md`. El informe de pruebas de la versión 4 está en `INFORME_V4.md`.
 
 ## Controles
 | | PC | Móvil | Consola |
@@ -39,7 +39,7 @@ ve el bioma siguiente desde abajo, el salto dura pocos segundos y no se superan 
 - `src/client`: `JumpController`, `AnimalController`, `WorldController`, `DecorController`, `TutorialController`,
   `UIController`, `Componentes`, `Sonidos`.
 - `blender`: los 64 animales. `biomas_*.py` son los modelos, `poderes.py` añade armaduras y brillos.
-- `export`: `JumpForAnimals.rbxl` (versión 3; las anteriores terminan en `_v2` y `_v1_original`), `animales.rbxmx` y `fbx/`.
+- `export`: `JumpForAnimals_v4.rbxl` (la actual) y las anteriores (`_v3`, `_v2`, `_v1_original`), `animales.rbxmx` y `fbx/`.
 - `pagina`: la galería 3D.
 
 ## Seguridad y rendimiento
@@ -54,7 +54,7 @@ ve el bioma siguiente desde abajo, el salto dura pocos segundos y no se superan 
 python3 blender/exportar_roblox.py     # animales.rbxmx y Animals.luau
 python3 blender/exportar_web.py        # galería
 blender -b -P blender/exportar_fbx.py  # FBX (o: pip install bpy && python3 blender/exportar_fbx.py)
-rojo build -o export/JumpForAnimals.rbxl
+rojo build -o export/JumpForAnimals_v4.rbxl
 ```
 
 ## FBX (opcional)

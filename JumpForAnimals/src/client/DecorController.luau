@@ -9,7 +9,7 @@ local Config = require(RS.Shared.Config)
 local Decor = { efectos = true }
 local Calidad = require(script.Parent.Calidad)
 
-type Cosa = { m: Model, tipo: string, base: CFrame, centro: CFrame, eje: Vector3, vel: number, amp: number, fase: number, giro: number, partes: { BasePart }, colores: { Color3 }, alto: number, ancho: number, espuma: { BasePart } }
+type Cosa = { m: Model, tipo: string, base: CFrame, centro: CFrame, eje: Vector3, vel: number, amp: number, fase: number, giro: number, deriva: number, partes: { BasePart }, colores: { Color3 }, alto: number, ancho: number, espuma: { BasePart } }
 local cosas: { [Instance]: Cosa } = {}
 local cerca: { Cosa } = {}
 
@@ -30,7 +30,7 @@ local function sumar(m: Instance, tipo: string)
 	cosas[m] = {
 		m = m, tipo = tipo, base = base, centro = (m:GetAttribute("Centro") or base) :: CFrame, eje = (m:GetAttribute("Eje") or Vector3.yAxis) :: Vector3,
 		vel = (m:GetAttribute("Vel") or 1) :: number, amp = (m:GetAttribute("Amp") or 0) :: number, fase = (m:GetAttribute("Fase") or 0) :: number,
-		giro = (m:GetAttribute("Giro") or 0) :: number, partes = partes, colores = colores,
+		giro = (m:GetAttribute("Giro") or 0) :: number, deriva = (m:GetAttribute("Deriva") or 0) :: number, partes = partes, colores = colores,
 		alto = (m:GetAttribute("Alto") or 0) :: number, ancho = (m:GetAttribute("Ancho") or 0) :: number, espuma = {},
 	}
 end
@@ -39,7 +39,8 @@ local function mover(c: Cosa, t: number)
 	if c.tipo == "Gira" then
 		c.m:PivotTo(c.centro * CFrame.fromAxisAngle(c.eje, t * c.vel) * c.centro:ToObjectSpace(c.base))
 	elseif c.tipo == "Flota" then
-		c.m:PivotTo(c.base * CFrame.new(0, 0, 0) * CFrame.Angles(0, t * c.giro, 0) + Vector3.new(0, math.sin(t * c.vel + c.fase) * c.amp, 0))
+		-- las nubes dan la vuelta a la torre muy despacio
+		c.m:PivotTo(CFrame.Angles(0, if c.deriva ~= 0 then workspace:GetServerTimeNow() * c.deriva % (math.pi * 2) else 0, 0) * c.base * CFrame.Angles(0, t * c.giro, 0) + Vector3.new(0, math.sin(t * c.vel + c.fase) * c.amp, 0))
 	elseif c.tipo == "Viento" then
 		-- la copa se mece desde donde nace del tronco
 		local a, b = math.sin(t * 1.3 + c.fase) * 0.035, math.cos(t * 1.05 + c.fase * 1.7) * 0.03

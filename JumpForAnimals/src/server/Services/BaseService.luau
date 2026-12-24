@@ -3,11 +3,12 @@
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
 local Economy = require(RS.Shared.Economy)
+local Muebles = require(RS.Shared.Muebles)
 local Kit = require(script.Parent.Kit)
 local BaseService = {}
 
 local V, CF, A = Vector3.new, CFrame.new, CFrame.Angles
-type Parcela = { modelo: Model, cf: CFrame, dueno: Player?, huecos: { Model }, nivel: Instance?, decor: { [string]: Instance }, luces: { PointLight } }
+type Parcela = { modelo: Model, cf: CFrame, dueno: Player?, huecos: { Model }, nivel: Instance?, decor: { [string]: Instance }, luces: { PointLight }, muebles: { [string]: Instance } }
 local parcelas: { Parcela } = {}
 -- muro, borde, suelo claro, suelo oscuro, brillo
 local TEMAS = {
@@ -224,7 +225,7 @@ function BaseService.iniciar(padre: Instance)
 		q(V(1.1, 3.4, 3.4), V(0, 0, 0), "f0a81e", { cilindro = true, rot = A(0, math.pi / 2, 0) })
 		q(V(0.7, 2.2, 1.3), V(0, 0, 0), "fff0a8")
 		Kit.animar(moneda, "Flota", { Amp = 0.5, Vel = 1, Fase = i, Giro = 1.6, Centro = moneda:GetPivot() })
-		local par: Parcela = { modelo = m, cf = cf, dueno = nil, huecos = {}, nivel = nil, decor = {}, luces = {} }
+		local par: Parcela = { modelo = m, cf = cf, dueno = nil, huecos = {}, nivel = nil, decor = {}, luces = {}, muebles = {} }
 		for s = -1, 1, 2 do -- iluminación propia
 			for z = -1, 1, 2 do
 				local foco = Kit.pieza(m, V(0.4, 0.4, 0.4), cf * CF(s * 18, 11, z * 14), "ffffff", { transp = 1, nombre = "Foco" })
@@ -273,17 +274,51 @@ function BaseService.de(jugador: Player): Parcela?
 	return nil
 end
 
-function BaseService.enCasa(jugador: Player): boolean
-	local par, c = BaseService.de(jugador), jugador.Character
+-- duenno: por defecto, su propia base
+function BaseService.enCasa(jugador: Player, duenno: Player?): boolean
+	local par, c = BaseService.de(duenno or jugador), jugador.Character
 	local r = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
-	return par ~= nil and r ~= nil and (r.Position - par.cf.Position).Magnitude < 48
+	return par ~= nil and r ~= nil and (r.Position - par.cf.Position).Magnitude < 60
 end
 
-function BaseService.llevar(jugador: Player)
-	local par, c = BaseService.de(jugador), jugador.Character
+function BaseService.llevar(jugador: Player, duenno: Player?)
+	local par, c = BaseService.de(duenno or jugador), jugador.Character
 	if par and c then
 		c:PivotTo(par.cf * CF(0, 6, -(Config.Bases.fondo / 2 + 5)))
 	end
+end
+
+-- Rectángulos que ya ocupan las decoraciones de estrellas.
+function BaseService.ocupado(p: any): { { number } }
+	local r = {}
+	for id, rects in Config.Construir.decor do
+		if p.decor[id] then
+			for _, q in rects do
+				table.insert(r, q)
+			end
+		end
+	end
+	return r
+end
+
+local function mueble(par: Parcela, x: any): Instance
+	local d = Muebles.porId[x.id]
+	local _, alto = Muebles.problema(Config.Construir.zonas, {}, {}, x.id, x.x, x.z, x.r)
+	local p, m = Kit.obra(par.modelo, "Mueble", par.cf * CF(x.x, alto, x.z) * A(0, x.r * math.pi / 2, 0), 1)
+	for _, q in d.piezas do
+		local o = q[8] or {}
+		local giro = A(0, o.g or 0, 0)
+		local pieza = p(V(q[1], q[2], q[3]), V(q[4], q[5], q[6]), q[7], { solido = o.s, neon = o.n, transp = o.t, cilindro = o.c, rot = if o.c then A(0, 0, math.pi / 2) else giro })
+		if o.l then
+			local luz = Instance.new("PointLight")
+			luz.Color, luz.Range, luz.Brightness, luz.Shadows = Color3.fromHex(o.l), 14, 0.9, false
+			luz.Parent = pieza
+		end
+		if o.agua then
+			Kit.chispas(pieza, "7fe0ff", 10, 9, 0.6)
+		end
+	end
+	return m
 end
 
 local function pedestal(par: Parcela, i: number): Model
@@ -351,6 +386,30 @@ function BaseService.refrescar(jugador: Player, p: any)
 			par.decor[d.id] = nil
 		end
 	end
+	BaseService.amueblar(jugador, p)
+end
+
+-- Muebles del modo construcción: se crean los nuevos y se quitan los que ya no están.
+function BaseService.amueblar(jugador: Player, p: any)
+	local par = BaseService.de(jugador)
+	if not par then
+		return
+	end
+	local quiero = {}
+	for _, x in p.muebles do
+		quiero[x.id .. "," .. x.x .. "," .. x.z .. "," .. x.r] = x
+	end
+	for k, m in par.muebles do
+		if not quiero[k] then
+			m:Destroy()
+			par.muebles[k] = nil
+		end
+	end
+	for k, x in quiero do
+		if not par.muebles[k] then
+			par.muebles[k] = mueble(par, x)
+		end
+	end
 end
 
 function BaseService.liberar(jugador: Player)
@@ -367,7 +426,10 @@ function BaseService.liberar(jugador: Player)
 	if par.nivel then
 		par.nivel:Destroy()
 	end
-	par.huecos, par.decor, par.dueno = {}, {}, nil
+	for _, d in par.muebles do
+		d:Destroy()
+	end
+	par.huecos, par.decor, par.muebles, par.dueno = {}, {}, {}, nil
 	par.nivel = construirNivel(par, 1, TEMAS[1])
 	par.modelo:SetAttribute("Nivel", 1)
 	par.modelo:SetAttribute("Aspecto", nil)

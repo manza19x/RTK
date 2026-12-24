@@ -122,6 +122,11 @@ Config.Logros = {
 	{ id = "ren1", nombre = "Volver a empezar", texto = "Renace 1 vez", dato = "rebirths", meta = 1, estrellas = 10 },
 	{ id = "ren2", nombre = "Eterno", texto = "Renace 5 veces", dato = "rebirths", meta = 5, estrellas = 40, titulo = "Eterno" },
 	{ id = "mis1", nombre = "Constante", texto = "Completa 15 misiones", dato = "completadas", meta = 15, estrellas = 30, titulo = "Constante" },
+	{ id = "per1", nombre = "Pies firmes", texto = "Haz 10 aterrizajes perfectos", dato = "perfectos", meta = 10, estrellas = 8 },
+	{ id = "per2", nombre = "En el blanco", texto = "Haz 100 aterrizajes perfectos", dato = "perfectos", meta = 100, estrellas = 30, titulo = "Diana" },
+	{ id = "tes1", nombre = "Buscatesoros", texto = "Encuentra 10 coleccionables", dato = "tesoros", meta = 10, estrellas = 12 },
+	{ id = "tes2", nombre = "Cazatesoros", texto = "Encuentra los 40 coleccionables", dato = "tesoros", meta = 40, estrellas = 60, titulo = "Cazatesoros" },
+	{ id = "lik1", nombre = "Gran decorador", texto = "Recibe 10 me gusta en tu base", dato = "likes", meta = 10, estrellas = 15, titulo = "Decorador" },
 }
 
 -- Al completar 8/8 de un bioma: estrellas, título y el +10 % de dinero que ya existía.
@@ -154,6 +159,8 @@ Config.Cosmeticos = {
 		{ id = "meteoro", nombre = "Meteoro", evento = "meteoritos", c1 = c("ffb02e"), c2 = c("5a1414") },
 		{ id = "eclipse", nombre = "Eclipse", evento = "eclipse", c1 = c("ffcf2e"), c2 = c("1b0c2e") },
 		{ id = "aurora", nombre = "Aurora", evento = "aurora", c1 = c("4dffc3"), c2 = c("b66bff") },
+		{ id = "reliquia", nombre = "Reliquia", evento = "reliquias", c1 = c("ffe9a8"), c2 = c("b8860b") },
+		{ id = "leyenda", nombre = "Leyenda", premio = "Completa el álbum", c1 = c("ffffff"), c2 = c("ffd23f"), arcoiris = true },
 	},
 	aterrizaje = {
 		{ id = "onda", nombre = "Onda", precio = 0, color = c("ffffff") },
@@ -162,6 +169,7 @@ Config.Cosmeticos = {
 		{ id = "corazones", nombre = "Corazones", precio = 25, color = c("ff4d6d") },
 		{ id = "cristales", nombre = "Cristales", evento = "cristales", color = c("6fefff") },
 		{ id = "gigante", nombre = "Pisotón gigante", evento = "gigantes", color = c("c98a6a") },
+		{ id = "brujula", nombre = "Brújula", evento = "expedicion", color = c("ff6a3d") },
 	},
 	skin = {
 		{ id = "nivel", nombre = "Según nivel", precio = 0 },
@@ -189,10 +197,66 @@ Config.Eventos = {
 		{ id = "eclipse", nombre = "Eclipse solar", objetivo = "Atrapa animales en la oscuridad", meta = 7, estrellas = 12, color = c("ffcf2e") },
 		{ id = "cristales", nombre = "Tormenta de cristales", objetivo = "Recoge cristales saltando", meta = 12, estrellas = 12, color = c("6fefff") },
 		{ id = "aurora", nombre = "Aurora celestial", objetivo = "Cruza los anillos de luz", meta = 10, estrellas = 12, color = c("4dffc3") },
-		{ id = "gigantes", nombre = "Invasión de gigantes", objetivo = "Calmad al animal gigante entre todos", meta = 14, estrellas = 18, color = c("ff4f7d") },
+		{ id = "gigantes", nombre = "Invasión de gigantes", objetivo = "Calmen al animal gigante entre todos", meta = 14, estrellas = 18, color = c("ff4f7d") },
+		{ id = "reliquias", nombre = "Búsqueda de reliquias", objetivo = "Encuentra reliquias en las islas", meta = 5, estrellas = 14, dura = 200, color = c("ffe066") },
+		{ id = "expedicion", nombre = "Expedición", objetivo = "Enciendan los faros", meta = 12, estrellas = 20, dura = 240, manual = true, color = c("ff6a3d") },
 	},
 }
 
 Config.Cinematica = { rarezaMin = 6, dura = 3.4 }
+
+-- ============================================================ versión 4
+-- Exploración entre biomas. Los premios en dinero son segundos de tus ingresos, para que valgan igual al principio y al final.
+Config.Exploracion = {
+	anillos = 5, anilloRadio = 9, anilloPausa = 90, anilloSegundos = 3, serieSegundos = 10,
+	cofrePausa = 600, cofreSegundos = 60, cofreEstrellas = 6, parkourEstrellas = 6,
+	tesoroEstrellas = 2, zonaEstrellas = 10,
+	-- aterrizaje perfecto: caer desde lejos en el centro de una diana
+	perfectoCaida = 40, perfectoRadio = 4.6, perfectoPausa = 60, perfectoSegundos = 1, comboMax = 5, comboDura = 45,
+	bioma = 5, -- estrellas por bioma al descubrirlo por primera vez
+}
+Config.Salto.corto = 11 -- altura del salto corto (parkour, cuevas y carrera)
+
+-- Cinco coleccionables por zona. Al reunirlos se desbloquea un trofeo para la base.
+Config.Tesoros = {
+	porZona = 5,
+	{ nombre = "Trébol dorado", color = c("ffd23f"), forma = "cruz" }, { nombre = "Pluma de tucán", color = c("ff8c2e"), forma = "pluma" },
+	{ nombre = "Amuleto de arena", color = c("2fe9ff"), forma = "rombo" }, { nombre = "Copo eterno", color = c("d8f6ff"), forma = "estrella" },
+	{ nombre = "Campana de nube", color = c("ffe9a8"), forma = "rombo" }, { nombre = "Brasa viva", color = c("ff5a14"), forma = "cruz" },
+	{ nombre = "Trozo de cometa", color = c("ff4fe6"), forma = "estrella" }, { nombre = "Fragmento del vacío", color = c("2ffff0"), forma = "rombo" },
+} :: any
+
+Config.Album = { estrellas = 250, titulo = "Maestro del Álbum" }
+
+-- Base: modo construcción. Las zonas son rectángulos { x1, z1, x2, z2, altura } respecto al centro de la base.
+Config.Construir = {
+	max = 40, paso = 0.5,
+	zonas = { { 11, -42, 34, -31, 0.1 }, { -34, -42, -11, -31, 0.1 }, { 32.5, -30, 41, 30, 0.1 }, { -41, -30, -32.5, 30, 0.1 }, { -41, 31, 41, 46, 0.1 }, { -28, 21.5, 28, 25.5, 1.15 } },
+	-- suelo que ocupan las decoraciones que ya existían { x1, z1, x2, z2 }
+	decor = { flores = { { -35, -26, -32, 26 }, { 32, -26, 35, 26 } }, fuente = { { -31, -48, -13, -30 } }, cerezos = { { -27, 31, 27, 41 } }, estatua = { { 17, -44, 27, -34 } }, portal = { { -13, 39, 13, 50 } } } :: { [string]: { { number } } },
+	likesDia = 10, -- como mucho estas estrellas al día por recibir me gusta
+}
+
+-- Torre de la carrera y de la contrarreloj: la misma para las dos.
+Config.Torre = {
+	pisos = 24, radio = 14, sube = 5.5, giro = 0.7, control = 6, tiempoMin = 14, limite = 150,
+	medallas = { { nombre = "Oro", seg = 40, estrellas = 12 }, { nombre = "Plata", seg = 60, estrellas = 8 }, { nombre = "Bronce", seg = 100, estrellas = 5 } },
+	carrera = { espera = 20, dura = 120, pausa = 180, primero = 8, resto = 3 },
+}
+
+-- Un reto propio por bioma. Se empieza estando allí.
+Config.Retos = {
+	{ nombre = "Pastor veloz", texto = "Atrapa 3 animales de la Pradera", tipo = "capturar", meta = 3, seg = 90 },
+	{ nombre = "De liana en liana", texto = "Cruza 3 anillos sobre la Jungla", tipo = "anillo", meta = 3, seg = 60 },
+	{ nombre = "Pies de arena", texto = "Haz 2 aterrizajes perfectos", tipo = "perfecto", meta = 2, seg = 75 },
+	{ nombre = "Escalador de hielo", texto = "Termina el parkour del Glaciar", tipo = "parkour", meta = 1, seg = 90 },
+	{ nombre = "Entre nubes", texto = "Cruza 4 anillos sobre el Cielo", tipo = "anillo", meta = 4, seg = 60 },
+	{ nombre = "Manos de fuego", texto = "Atrapa 2 animales Rare o mejores", tipo = "raro", meta = 2, seg = 150 },
+	{ nombre = "Alunizaje", texto = "Haz 3 aterrizajes perfectos", tipo = "perfecto", meta = 3, seg = 90 },
+	{ nombre = "Caza en el vacío", texto = "Atrapa 5 animales de la Dimensión", tipo = "capturar", meta = 5, seg = 150 },
+}
+Config.RetoPremio = { base = 6, porBioma = 2, segundos = 60, pausa = 300 }
+
+Config.Dia = { dura = 720, noche = 0.34 } -- segundos de un día completo y parte que es de noche
 
 return Config

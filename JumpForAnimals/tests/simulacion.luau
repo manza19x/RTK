@@ -6,12 +6,16 @@ local Eco = cargar("src/shared/Economy.luau")
 local Inv = cargar("src/server/Services/InventoryService.luau")
 local Es = cargar("src/server/Services/EconomyService.luau")
 local Data = { espacios = Config.Base.espaciosInicio }
-local function partida(rebirths, semilla, cada)
+-- extra = segundos de ingresos que se ganan por minuto explorando (anillos, dianas y cofres)
+local function partida(rebirths, semilla, cada, extra)
 	math.randomseed(semilla)
-	local p = { dinero = 0, salto = 0, rebirths = rebirths, espacios = Data.espacios, nivelBase = 1, pendiente = 0, mochila = {}, favoritos = {}, reservas = {}, colocados = {}, indice = {}, capturas = 0, mutantes = 0 }
+	local p = { dinero = 0, salto = 0, rebirths = rebirths, espacios = Data.espacios, nivelBase = 1, pendiente = 0, mochila = {}, favoritos = {}, reservas = {}, fichas = {}, colocados = {}, indice = {}, capturas = 0, mutantes = 0 }
 	local hitos, primera = {}, nil
 	for t = 1, 60 * 60 * 14 do
 		Es.producir(p, 1)
+		if extra and t % 60 == 0 then
+			p.dinero += Es.porSegundo(p) * extra
+		end
 		if t % cada == 0 then
 			local b = math.min(8, math.floor(p.salto / 10) + 1)
 			if Inv.lleno(p) then
@@ -41,11 +45,11 @@ local function partida(rebirths, semilla, cada)
 	end
 	return hitos, primera, p
 end
-for _, r in { 0, 1, 3 } do
-	local h, primera, p = partida(r, 7 + r, 14)
+for i, r in { 0, 1, 3, 0 } do
+	local h, primera, p = partida(r, 7 + r, 14, if i == 4 then 22 else nil)
 	local s = {}
 	for i = 1, 7 do
 		table.insert(s, Config.Biomas[i + 1].nombre .. " " .. (h[i] and string.format("%.1f min", h[i] / 60) or "-"))
 	end
-	print("rebirths " .. r .. " | 1ª mejora " .. tostring(primera) .. " s | " .. table.concat(s, ", ") .. " | espacios " .. p.espacios)
+	print((if i == 4 then "explorando sin parar, " else "") .. "rebirths " .. r .. " | 1ª mejora " .. tostring(primera) .. " s | " .. table.concat(s, ", ") .. " | espacios " .. p.espacios)
 end

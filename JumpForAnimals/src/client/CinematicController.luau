@@ -124,4 +124,47 @@ function Cine.mostrar(clave: string, gui: Instance, alAcabar: () -> ())
 	end)
 end
 
+-- Descubrir un bioma: vuelta corta de cámara alrededor de la isla con su nombre.
+function Cine.bioma(b: number, centro: Vector3, estrellas: number, gui: Instance, alAcabar: () -> ())
+	if Cine.enCurso or not Cine.activo then
+		alAcabar()
+		return
+	end
+	Cine.enCurso = true
+	local B = Config.Biomas[b]
+	local cam = workspace.CurrentCamera
+	local antesTipo, antesCF, antesFOV = cam.CameraType, cam.CFrame, cam.FieldOfView
+	local capa = C.crear("TextButton", { Name = "Cine", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20 }, gui)
+	for s = 0, 1 do
+		C.marco(capa, { Size = UDim2.fromScale(1, 0.12), Position = UDim2.fromScale(0, if s == 0 then 0 else 0.88), BackgroundColor3 = Color3.new(), ZIndex = 21 })
+	end
+	C.texto(capa, { Size = UDim2.new(1, 0, 0, 34), Position = UDim2.new(0, 0, 0.62, -34), Text = "Nuevo bioma descubierto", TextSize = 28, ZIndex = 22 })
+	C.texto(capa, { Size = UDim2.new(1, 0, 0, 76), Position = UDim2.fromScale(0, 0.62), Text = B.nombre, TextSize = 66, TextColor3 = B.color:Lerp(Color3.new(1, 1, 1), 0.4), ZIndex = 22 })
+	C.texto(capa, { Size = UDim2.new(1, 0, 0, 34), Position = UDim2.new(0, 0, 0.62, 78), Text = "+" .. estrellas .. " estrellas", TextSize = 28, TextColor3 = C.Amarillo, ZIndex = 22 })
+	local saltar = false
+	capa.Activated:Connect(function()
+		saltar = true
+	end)
+	Sonidos.tocar("record", 0.7)
+	cam.CameraType = Enum.CameraType.Scriptable
+	local t0 = os.clock()
+	local bucle: RBXScriptConnection
+	bucle = RunService.RenderStepped:Connect(function()
+		local k = (os.clock() - t0) / 3.6
+		if k >= 1 or saltar then
+			bucle:Disconnect()
+			capa:Destroy()
+			cam.CameraType, cam.CFrame, cam.FieldOfView = antesTipo, antesCF, antesFOV
+			Cine.enCurso = false
+			alAcabar()
+			return
+		end
+		local s = k * k * (3 - 2 * k)
+		local a = b + s * 1.7
+		local d = B.radio * (1.75 - s * 0.35)
+		cam.CFrame = CFrame.lookAt(centro + Vector3.new(math.sin(a) * d, B.radio * (0.75 - s * 0.25), math.cos(a) * d), centro + Vector3.new(0, 6, 0))
+		cam.FieldOfView = 60
+	end)
+end
+
 return Cine

@@ -6,6 +6,7 @@
       "Shared": { "$path": "src/shared" },
       "Animales": { "$path": "export/animales.rbxmx" }
     },
+    "ReplicatedFirst": { "$path": "src/primero" },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": {
       "$properties": { "CameraMaxZoomDistance": 60, "CharacterWalkSpeed": 28 },

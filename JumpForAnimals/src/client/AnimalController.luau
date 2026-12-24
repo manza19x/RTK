@@ -9,12 +9,14 @@ local Economy = require(RS.Shared.Economy)
 local Builder = require(RS.Shared.AnimalBuilder)
 local Format = require(RS.Shared.Format)
 local Paseo = require(RS.Shared.Paseo)
+local Conducta = require(RS.Shared.Conducta)
+local Utileria = require(script.Parent.Utileria)
 local C = require(script.Parent.Componentes)
 local AnimalController = { efectos = true, indice = {} :: { [string]: boolean } } -- indice lo rellena la interfaz
 
 -- Cuántos animales a la vez y desde qué distancia se simplifican depende de la calidad gráfica
 local Calidad = require(script.Parent.Calidad)
-type Dibujo = { vivo: Builder.Vivo, clave: string, extra: { Instance }, dist: number, simple: boolean, salvaje: boolean, giro: number, susto: number? }
+type Dibujo = { vivo: Builder.Vivo, clave: string, extra: { Instance }, dist: number, simple: boolean, salvaje: boolean, giro: number, susto: number?, casa: CFrame, fase: number, mezcla: number, vecino: Vector3?, mimo: number?, cosas: any, suelo: number }
 type Salida = { vivo: Builder.Vivo, t: number, de: Vector3, quien: number, giro: number, extra: { Instance } }
 local puestos: { [BasePart]: Dibujo } = {}
 local saliendo: { Salida } = {}
@@ -108,10 +110,12 @@ local function poner(p: BasePart, clave: string, salvaje: boolean, dist: number)
 		end
 	end
 	local antes = puestos[p]
-	puestos[p] = { vivo = v, clave = clave, extra = extra, dist = dist, simple = simple, salvaje = salvaje, giro = antes and antes.giro or math.random() * 6.28 }
+	puestos[p] = { vivo = v, clave = clave, extra = extra, dist = dist, simple = simple, salvaje = salvaje, giro = antes and antes.giro or math.random() * 6.28,
+		casa = v.origen, fase = (p:GetAttribute("Fase") or (p.Position.X * 3.7 + p.Position.Z * 5.3) % Conducta.CICLO) :: number, mezcla = 0, vecino = nil, mimo = nil, cosas = nil, suelo = 0 }
 end
 
 local function borrar(d: Dibujo | Salida)
+	Utileria.quitar(d)
 	d.vivo.modelo:Destroy()
 	for _, x in d.extra do
 		x:Destroy()
@@ -131,6 +135,8 @@ local LLUVIA = { { 16, -14, 0.9, 180 }, { 18, -8, 1.1, 180 }, { 26, 4, 0.7, 60 }
 -- Captura: el animal gira, encoge y vuela hacia quien lo atrapó, con una lluvia de su color.
 local function capturar(p: BasePart, d: Dibujo, quien: number)
 	puestos[p] = nil
+	Utileria.quitar(d)
+	Builder.ocultar(d.vivo, 1)
 	for _, x in d.extra do
 		x:Destroy()
 	end
@@ -196,6 +202,19 @@ function AnimalController.repasar(ojo: Vector3)
 			quitar(p)
 		end
 	end
+	-- vecinos: dos animales cercanos se saludan de vez en cuando
+	for p, d in puestos do
+		d.vecino = nil
+		if not d.simple then
+			local cerca = if d.salvaje then 24 else 11
+			for q, o in puestos do
+				local m = (q.Position - p.Position).Magnitude
+				if q ~= p and o.salvaje == d.salvaje and m < cerca then
+					cerca, d.vecino = m, q.Position
+				end
+			end
+		end
+	end
 	local nuevos = 0
 	for _, x in lista do
 		if vale[x.p] == x then
@@ -222,6 +241,45 @@ end
 local function hacia(a: number, b: number, k: number): number
 	local d = (b - a + math.pi) % (math.pi * 2) - math.pi
 	return a + d * k
+end
+
+-- Aplica la conducta de la especie sobre el sitio donde está. Devuelve el CFrame final.
+local function vivir(d: Dibujo, base: Vector3, libre: boolean, ahora: number, dt: number): CFrame
+	local v = d.vivo
+	local a = Economy.leer(d.clave) :: any
+	d.suelo = base.Y
+	local u = if libre then Conducta.avance(d.fase, ahora) else nil
+	d.mezcla += ((if u then 1 else 0) - d.mezcla) * math.min(1, dt * 5)
+	local s = d.mezcla
+	local mimo = d.mimo and ahora - d.mimo
+	if mimo and mimo < 1.6 then -- caricia: vuelta y saltitos
+		Utileria.poner(d, "corazon", base, v.altura, mimo / 1.6, ahora)
+		return CFrame.new(base + Vector3.new(0, math.abs(math.sin(mimo * 8)) * 1.4, 0)) * CFrame.Angles(0, d.giro + mimo / 1.6 * math.pi * 2, 0)
+	end
+	if not u or s < 0.02 then
+		v.cabeza, v.alas, v.dormido = 0, 0, false
+		Builder.ocultar(v, 1)
+		local vecino = d.vecino
+		if libre and vecino and Conducta.saluda(d.fase, ahora) then
+			local dir = vecino - base
+			d.giro = (d.giro + ((math.atan2(-dir.X, -dir.Z) - d.giro + math.pi) % (math.pi * 2) - math.pi) * math.min(1, dt * 5))
+			Utileria.poner(d, "corazon", base, v.altura, 0.5, ahora)
+			return CFrame.new(base + Vector3.new(0, math.max(0, math.sin(ahora * 7)) * 0.9, 0)) * CFrame.Angles(0, d.giro, 0)
+		end
+		Utileria.quitar(d)
+		return CFrame.new(base) * CFrame.Angles(0, d.giro, 0)
+	end
+	local q = Conducta.pose(a.id, u, v.altura)
+	local lejos = if d.salvaje then s else 0 -- en la base no se salen de su pedestal
+	local sube = if d.salvaje then q.y else math.clamp(q.y, -v.altura * 0.12, 2)
+	v.cabeza, v.alas, v.dormido = q.cabeza * s, q.alas * s, q.dormido and s > 0.8
+	v.andando = math.max(v.andando, q.andar * lejos)
+	Builder.ocultar(v, 1 - (1 - q.visible) * s)
+	local girado = CFrame.Angles(0, d.giro, 0)
+	local pos = base + girado:VectorToWorldSpace(Vector3.new(q.x * lejos, 0, q.z * lejos)) + Vector3.new(0, sube * s, 0)
+	Utileria.poner(d, a.id, pos, v.altura, u, ahora)
+	local medio = Vector3.new(0, v.altura * 0.5, 0) -- las volteretas giran por el centro del cuerpo
+	return CFrame.new(pos) * girado * CFrame.Angles(0, q.giro * lejos, 0) * CFrame.new(medio) * CFrame.Angles(q.cabeceo * s, 0, q.ladeo * s) * CFrame.new(-medio)
 end
 
 local function mover(p: BasePart, d: Dibujo, ahora: number, dt: number, yo: Vector3?)
@@ -254,7 +312,21 @@ local function mover(p: BasePart, d: Dibujo, ahora: number, dt: number, yo: Vect
 			atras = math.min(1, s / 0.3) * math.max(0, 1 - math.max(0, s - 1.4) / 0.8) * 2
 		end
 	end
-	v.origen = CFrame.new(pos - Vector3.new(0, 2 - alto, 0)) * CFrame.Angles(0, d.giro + vuelta, 0) * CFrame.new(0, 0, atras)
+	if d.susto then
+		v.cabeza, v.alas, v.dormido = 0, 0, false
+		Builder.ocultar(v, 1)
+		-- si te quedas un rato a su lado, se encariña
+		if ahora - d.susto > 3 then
+			Utileria.poner(d, "corazon", pos - Vector3.new(0, 2, 0), v.altura, 0.5, ahora)
+			alto = math.max(0, math.sin(ahora * 6)) * 0.7
+		else
+			Utileria.quitar(d)
+		end
+		d.mezcla = 0
+		v.origen = CFrame.new(pos - Vector3.new(0, 2 - alto, 0)) * CFrame.Angles(0, d.giro + vuelta, 0) * CFrame.new(0, 0, atras)
+	else
+		v.origen = vivir(d, pos - Vector3.new(0, 2, 0), k >= 1 and not d.simple, ahora, dt)
+	end
 	for _, x in d.extra do
 		if x.Name == "Columna" then
 			(x :: Part).CFrame = CFrame.new(pos + Vector3.new(0, (x :: Part).Size.X / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
@@ -262,6 +334,14 @@ local function mover(p: BasePart, d: Dibujo, ahora: number, dt: number, yo: Vect
 	end
 	-- la pieza invisible llega a saltos desde el servidor: aquí se mueve suave para el cartel y el botón
 	p.CFrame = CFrame.new(pos)
+end
+
+-- Acariciar a un animal colocado en tu base (la recompensa la decide el servidor).
+function AnimalController.mimar(p: BasePart)
+	local d = puestos[p]
+	if d then
+		d.mimo = workspace:GetServerTimeNow()
+	end
 end
 
 function AnimalController.iniciar()
@@ -283,6 +363,7 @@ function AnimalController.iniciar()
 		local yo = raiz and raiz.Position
 		local partes, cfs = {}, {}
 		local i = 0
+		Utileria.efectos = AnimalController.efectos
 		for p, d in puestos do
 			i += 1
 			-- los lejanos se animan 1 de cada 5 fotogramas
@@ -290,6 +371,13 @@ function AnimalController.iniciar()
 			if (n + i) % paso == 0 then
 				if d.salvaje then
 					mover(p, d, ahora, dt * paso, yo)
+				elseif not d.simple then
+					local l = d.casa.LookVector
+					local casa = math.atan2(-l.X, -l.Z)
+					if not (d.vecino and Conducta.saluda(d.fase, ahora)) then
+						d.giro = hacia(d.giro, casa, math.min(1, dt * 5))
+					end
+					d.vivo.origen = vivir(d, d.casa.Position, true, ahora, dt)
 				end
 				Builder.animar(d.vivo, t, partes, cfs)
 				if not d.simple then

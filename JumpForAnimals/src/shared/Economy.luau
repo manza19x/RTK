@@ -174,6 +174,14 @@ function Economy.repetidos(p: any): ({ [string]: number }, number, number, numbe
 	return venta, n, total, fusionables
 end
 
+function Economy.contar(t: { [any]: any }): number
+	local n = 0
+	for _ in t do
+		n += 1
+	end
+	return n
+end
+
 -- Animales de un bioma que faltan por descubrir.
 function Economy.faltan(indice: { [string]: boolean }, bioma: number): number
 	local n = 0

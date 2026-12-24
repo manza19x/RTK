@@ -21,8 +21,8 @@ function CosmeticService.usar(p: any, tipo: string, id: string): (boolean, strin
 		return false, nil
 	end
 	if not CosmeticService.tiene(p, tipo, id) then
-		if x.evento then
-			return false, "Se gana completando su evento especial."
+		if x.evento or x.premio then
+			return false, if x.evento then "Se gana completando su evento especial." else x.premio .. " para conseguirla."
 		end
 		if p.estrellas < x.precio then
 			return false, "Te faltan estrellas."

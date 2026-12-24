@@ -11,6 +11,7 @@ local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local InventoryService = require(script.Parent.InventoryService)
 local CosmeticService = require(script.Parent.CosmeticService)
+local ExplorationService = require(script.Parent.ExplorationService)
 local EventService = {}
 
 EventService.alPremiar = function(_j: Player) end
@@ -138,8 +139,89 @@ function crear.gigantes()
 		EventService.sumar(j, 1)
 	end)
 end
+-- Reliquias: en islas a las que alguien del servidor puede llegar con su salto.
+local function techoDeAlguien(menor: boolean): number
+	local t = nil
+	for _, j in Players:GetPlayers() do
+		local x = j:GetAttribute("Techo")
+		if type(x) == "number" and (t == nil or (menor and x < t) or (not menor and azar:NextNumber() < 0.5)) then
+			t = x
+		end
+	end
+	return t or 30
+end
+function crear.reliquias()
+	local lista = { anillo(50, 120) }
+	local techo = techoDeAlguien(false)
+	for _, s in ExplorationService.sitios do
+		if s.pos.Y < techo - 6 and s.r >= 5 and not s.cueva then
+			table.insert(lista, s.pos + Vector3.new(0, 0, s.r * 0.45))
+		end
+	end
+	local p = pieza("Reliquia", Vector3.new(4, 4, 4), lista[azar:NextInteger(1, #lista)] + Vector3.new(0, 2, 0))
+	conBoton(p, "Desenterrar", "Reliquia", 0.8, 12, function(j)
+		p:Destroy()
+		EventService.sumar(j, 1)
+	end)
+end
+
+-- Expedición: tres fases en un bioma al que llega todo el equipo. Faros, animales y campamento.
+local FASES = { "Enciendan los faros de ", "Atrapen animales de ", "Reúnan provisiones en " }
+EventService.expedicion = 1 -- bioma
+function EventService.fase(): number
+	return math.min(3, math.floor(n / (meta / 3)) + 1)
+end
+local function rotuloFase()
+	workspace:SetAttribute("EventoObjetivo", FASES[EventService.fase()] .. Config.Biomas[EventService.expedicion].nombre)
+end
+function crear.expedicion()
+	local f = EventService.fase()
+	local nombre = if f == 1 then "Faro" else "Provision"
+	for _, x in carpeta:GetChildren() do
+		if x.Name ~= nombre or f == 2 then
+			x:Destroy()
+		end
+	end
+	if f == 2 or #carpeta:GetChildren() >= 4 then
+		return
+	end
+	local b = EventService.expedicion
+	local c = ExplorationService.centros[b]
+	local r = if b == 1 then 58 else Config.Biomas[b].radio * 0.4
+	local a = azar:NextNumber(0, 6.28)
+	local p = pieza(nombre, Vector3.new(4, 4, 4), c + Vector3.new(math.sin(a) * r, 2, math.cos(a) * r))
+	conBoton(p, if f == 1 then "Encender" else "Recoger", if f == 1 then "Faro" else "Provisiones", 0.6, 13, function(j)
+		p:Destroy()
+		EventService.sumar(j, 1)
+		rotuloFase()
+	end)
+end
+-- Capturas que cuentan para el evento en curso.
+function EventService.captura(j: Player, bioma: number)
+	local e = EventService.actual
+	if e and (e.id == "eclipse" or (e.id == "expedicion" and EventService.fase() == 2 and bioma == EventService.expedicion)) then
+		EventService.sumar(j, 1)
+		if e.id == "expedicion" then
+			rotuloFase()
+		end
+	end
+end
+local ultimaExpedicion = -1e9
+local pedido: string? = nil
+function EventService.pedirExpedicion(): (boolean, string?)
+	if EventService.actual or pedido then
+		return false, "Espera a que termine el evento."
+	end
+	local queda = ultimaExpedicion + 600 - os.clock()
+	if queda > 0 then
+		return false, "La próxima expedición sale en " .. math.ceil(queda / 60) .. " min."
+	end
+	ultimaExpedicion = os.clock()
+	pedido = "expedicion"
+	return true, "¡La expedición está a punto de salir!"
+end
 EventService.gigante = nil :: string?
-local AFORO = { meteoritos = 10, cristales = 16, aurora = 12, gigantes = 1 }
+local AFORO = { meteoritos = 10, cristales = 16, aurora = 12, gigantes = 1, reliquias = 6, expedicion = 5 }
 
 function EventService.empezar(id: string)
 	local e = porId[id]
@@ -152,9 +234,20 @@ function EventService.empezar(id: string)
 	end
 	workspace:SetAttribute("EventoN", 0)
 	workspace:SetAttribute("EventoMeta", meta)
-	workspace:SetAttribute("EventoFin", workspace:GetServerTimeNow() + Config.Eventos.dura)
+	workspace:SetAttribute("EventoFin", workspace:GetServerTimeNow() + (e.dura or Config.Eventos.dura))
+	workspace:SetAttribute("EventoObjetivo", e.objetivo)
+	if id == "expedicion" then
+		local techo = techoDeAlguien(true) -- el que menos salta también tiene que llegar
+		EventService.expedicion = 1
+		for b, B in Config.Biomas do
+			if techo > B.y + 6 then
+				EventService.expedicion = b
+			end
+		end
+		rotuloFase()
+	end
 	workspace:SetAttribute("Evento", id)
-	Remotes.Aviso:FireAllClients("¡" .. e.nombre .. "! " .. e.objetivo, "raro")
+	Remotes.Aviso:FireAllClients("¡" .. e.nombre .. "! " .. tostring(workspace:GetAttribute("EventoObjetivo")), "raro")
 end
 
 function EventService.terminar(): boolean
@@ -166,6 +259,7 @@ function EventService.terminar(): boolean
 	EventService.actual = nil
 	carpeta:ClearAllChildren()
 	workspace:SetAttribute("Evento", nil)
+	workspace:SetAttribute("EventoObjetivo", nil)
 	for j, k in aportes do
 		local p = DataService.get(j)
 		if gano and p and k >= Config.Eventos.minimo then
@@ -209,12 +303,21 @@ function EventService.iniciar()
 	task.spawn(function()
 		local cola = {}
 		while true do
-			task.wait(azar:NextNumber(Config.Eventos.cada[1], Config.Eventos.cada[2]))
-			if #cola == 0 then -- salen los cinco antes de repetir
-				cola = table.clone(Config.Eventos.lista)
+			local toca = os.clock() + azar:NextNumber(Config.Eventos.cada[1], Config.Eventos.cada[2])
+			while os.clock() < toca and not pedido do
+				task.wait(1)
 			end
-			EventService.empezar((table.remove(cola, azar:NextInteger(1, #cola)) :: any).id)
-			local fin = os.clock() + Config.Eventos.dura
+			if #cola == 0 then -- salen los cinco antes de repetir
+				for _, e in Config.Eventos.lista do
+					if not e.manual then -- las expediciones las abren los jugadores
+						table.insert(cola, e)
+					end
+				end
+			end
+			local id = pedido or (table.remove(cola, azar:NextInteger(1, #cola)) :: any).id
+			pedido = nil
+			EventService.empezar(id)
+			local fin = os.clock() + (porId[id].dura or Config.Eventos.dura)
 			while os.clock() < fin and n < meta do
 				EventService.paso()
 				task.wait(0.5)

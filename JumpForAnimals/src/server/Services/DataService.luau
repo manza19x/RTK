@@ -6,6 +6,8 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Economy = require(game:GetService("ReplicatedStorage").Shared.Economy)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local Muebles = require(game:GetService("ReplicatedStorage").Shared.Muebles)
+local HeightMap = require(game:GetService("ReplicatedStorage").Shared.HeightMap)
 local MissionService = require(script.Parent.MissionService)
 local AchievementService = require(script.Parent.AchievementService)
 local DataService = {}
@@ -21,6 +23,12 @@ export type Perfil = {
 	-- añadidos en la versión 3
 	favoritos: { [string]: boolean }, reservas: { [string]: boolean }, cosmeticos: { [string]: boolean }, puesto: { [string]: string },
 	mascota: string, calidad: string, eventos: number,
+	-- añadidos en la versión 4
+	fichas: { [string]: { n: number, f: number, m: { [string]: boolean } } }, -- álbum: capturas, fecha de la primera (0 = anterior a la v4) y mutaciones
+	tesoros: { [string]: boolean }, cofres: { [string]: boolean }, zonas: { [string]: boolean }, vistos: number, perfectos: number, album: boolean,
+	muebles: { { id: string, x: number, z: number, r: number } }, catalogo: { [string]: boolean },
+	likes: number, dados: { dia: number, a: { [string]: boolean }, recibidos: number },
+	torre: number, medallas: { [string]: boolean }, retos: { [string]: boolean },
 }
 
 local CLAVE, BLOQUEO = "perfil_v1_", 600
@@ -37,6 +45,8 @@ function DataService.nuevo(): Perfil
 		logros = {}, titulos = {}, biomas = {}, decor = {}, misiones = { dia = 0, lista = {} },
 		favoritos = {}, reservas = {}, cosmeticos = {}, puesto = { estela = "clasica", aterrizaje = "onda", skin = "nivel" },
 		mascota = "", calidad = "auto", eventos = 0,
+		fichas = {}, tesoros = {}, cofres = {}, zonas = {}, vistos = 1, perfectos = 0, album = false, muebles = {}, catalogo = {},
+		likes = 0, dados = { dia = 0, a = {}, recibidos = 0 }, torre = 0, medallas = {}, retos = {},
 	}
 end
 
@@ -82,7 +92,7 @@ function DataService.sanear(d: any): Perfil
 			p.ajustes[k] = d.ajustes[k]
 		end
 	end
-	for _, k in { "estrellas", "mutantes", "fusiones", "completadas", "eventos" } do
+	for _, k in { "estrellas", "mutantes", "fusiones", "completadas", "eventos", "perfectos", "likes" } do
 		(p :: any)[k] = math.floor(num(d[k], 0, 1e9, 0))
 	end
 	-- quien ya jugó antes de existir el tutorial no tiene que hacerlo
@@ -123,6 +133,64 @@ function DataService.sanear(d: any): Perfil
 	end
 	p.mascota = if Economy.leer(d.mascota) then d.mascota else ""
 	p.calidad = if d.calidad == "baja" or d.calidad == "media" or d.calidad == "alta" then d.calidad else "auto"
+	-- ---- versión 4
+	for id in p.indice do -- quien ya tenía el animal conserva su ficha, sin inventar fechas ni contadores
+		p.fichas[id] = { n = 1, f = 0, m = {} }
+	end
+	for id, x in (if type(d.fichas) == "table" then d.fichas else {}) do
+		if p.fichas[id] and type(x) == "table" then
+			local f = p.fichas[id]
+			f.n, f.f = math.floor(num(x.n, 1, 1e9, 1)), math.floor(num(x.f, 0, 4e9, 0))
+			for m, v in (if type(x.m) == "table" then x.m else {}) do
+				if Economy.Mutacion[m] and v == true then
+					f.m[m] = true
+				end
+			end
+		end
+	end
+	local function mutada(clave: string)
+		local a, m = Economy.leer(clave)
+		if a and m and p.fichas[a.id] then
+			p.fichas[a.id].m[m.id] = true
+		end
+	end
+	for clave in p.mochila do
+		mutada(clave)
+	end
+	for _, clave in p.colocados do
+		mutada(clave)
+	end
+	marcas("tesoros", function(k)
+		local b, i = string.match(k, "^(%d)_(%d)$")
+		return b ~= nil and tonumber(b) :: number >= 1 and tonumber(b) :: number <= 8 and tonumber(i) :: number >= 1 and tonumber(i) :: number <= Config.Tesoros.porZona
+	end)
+	for _, campo in { "cofres", "zonas", "retos", "medallas" } do
+		marcas(campo, function(k)
+			return string.match(k, "^%w+$") ~= nil and #k <= 12
+		end)
+	end
+	marcas("catalogo", function(k)
+		return Muebles.porId[k] ~= nil
+	end)
+	p.vistos = math.max(math.floor(num(d.vistos, 1, 8, 1)), HeightMap.biomaEn(HeightMap.aMundo(p.record)))
+	p.torre = num(d.torre, 0, 1e4, 0)
+	p.album = d.album == true
+	for _, x in (if type(d.muebles) == "table" then d.muebles else {}) do
+		if type(x) == "table" and #p.muebles < Config.Construir.max and type(x.id) == "string" and Muebles.porId[x.id] and type(x.x) == "number" and type(x.z) == "number" and type(x.r) == "number" then
+			local r = math.floor(x.r) % 4
+			if x.x == x.x and x.z == x.z and not Muebles.problema(Config.Construir.zonas, p.muebles, {}, x.id, x.x, x.z, r) then
+				table.insert(p.muebles, { id = x.id, x = x.x, z = x.z, r = r })
+			end
+		end
+	end
+	if type(d.dados) == "table" then
+		p.dados.dia, p.dados.recibidos = num(d.dados.dia, 0, 1e7, 0), num(d.dados.recibidos, 0, 1e4, 0)
+		for k, v in (if type(d.dados.a) == "table" then d.dados.a else {}) do
+			if type(k) == "string" and v == true then
+				p.dados.a[k] = true
+			end
+		end
+	end
 	p.titulo = if type(d.titulo) == "string" and p.titulos[d.titulo] then d.titulo else ""
 	local m = d.misiones
 	if type(m) == "table" and type(m.dia) == "number" and type(m.lista) == "table" then

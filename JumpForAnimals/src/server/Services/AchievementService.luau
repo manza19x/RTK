@@ -22,14 +22,11 @@ end
 for _, b in Config.PremioBioma do
 	AchievementService.titulos[b.titulo] = true
 end
+AchievementService.titulos[Config.Album.titulo] = true
 
 function AchievementService.valor(p: any, dato: string): number
-	if dato == "indice" then
-		local n = 0
-		for _ in p.indice do
-			n += 1
-		end
-		return n
+	if dato == "indice" or dato == "tesoros" then
+		return Economy.contar(p[dato])
 	end
 	return p[dato] or 0
 end
@@ -56,6 +53,19 @@ function AchievementService.reclamarBioma(p: any, b: number): (boolean, string?)
 	p.estrellas += premio.estrellas
 	p.titulos[premio.titulo] = true
 	return true, "¡" .. Config.Biomas[b].nombre .. " completa! +" .. premio.estrellas .. " estrellas y un título"
+end
+
+-- Premio único por los 64 animales: estrellas, título, estela Leyenda y el Arca dorada para la base.
+function AchievementService.album(p: any): (boolean, string?)
+	if p.album or Economy.contar(p.indice) < #Economy.Lista then
+		return false, if p.album then "Ya tienes el premio del álbum." else "Descubre los " .. #Economy.Lista .. " animales primero."
+	end
+	p.album = true
+	p.estrellas += Config.Album.estrellas
+	p.titulos[Config.Album.titulo] = true
+	p.cosmeticos["estela:leyenda"] = true
+	p.catalogo.arca = true
+	return true, "¡Álbum completo! +" .. Config.Album.estrellas .. " estrellas, título, estela Leyenda y el Arca dorada"
 end
 
 function AchievementService.titulo(p: any, t: string): (boolean, string?)

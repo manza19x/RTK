@@ -7,9 +7,13 @@ local Config = require(RS.Shared.Config)
 local Kit = require(script.Parent.Kit)
 local M = require(script.Parent.Monumentos)
 local Builder = require(RS.Shared.AnimalBuilder)
+local ExplorationService = require(script.Parent.ExplorationService)
+local ChallengeService = require(script.Parent.ChallengeService)
 local BiomeService = {}
+local islas: { any } = {}
 
-export type Punto = { bioma: number, pos: Vector3, suerte: number, radio: number }
+export type Obstaculo = { cf: CFrame, medio: Vector3 }
+export type Punto = { bioma: number, pos: Vector3, suerte: number, radio: number, obstaculos: { Obstaculo } }
 BiomeService.Puntos = {} :: { Punto }
 BiomeService.Centros = {} :: { Vector3 }
 
@@ -294,10 +298,13 @@ function BiomeService.iniciar(): Folder
 			monumentos(f, b, centro, B.radio)
 		end
 		BiomeService.Centros[b] = centro
+		if b > 1 then
+			table.insert(islas, { pos = centro, r = B.radio, b = b, centro = true })
+		end
 		for i = 1, cfg.puntosIsla do
 			local a = i / cfg.puntosIsla * 6.28 + b
 			local r = B.radio * 0.46
-			table.insert(BiomeService.Puntos, { bioma = b, pos = centro + V(math.sin(a) * r, 0, math.cos(a) * r), suerte = 0, radio = B.radio * 0.2 })
+			table.insert(BiomeService.Puntos, { bioma = b, pos = centro + V(math.sin(a) * r, 0, math.cos(a) * r), suerte = 0, radio = B.radio * 0.2, obstaculos = {} })
 		end
 		-- islotes entre este bioma y el siguiente: cuanto más altos, más suerte
 		local techo = if Config.Biomas[b + 1] then Config.Biomas[b + 1].y else B.y + 165
@@ -309,7 +316,8 @@ function BiomeService.iniciar(): Folder
 			local R = 15 + b * 3
 			isla(f, b, pos, R)
 			detalles(f, b, pos, R, 4, 0.75 + b * 0.05, i * 1.3)
-			table.insert(BiomeService.Puntos, { bioma = b, pos = pos, suerte = cfg.suerteAltura * t, radio = R * 0.4 })
+			table.insert(BiomeService.Puntos, { bioma = b, pos = pos, suerte = cfg.suerteAltura * t, radio = R * 0.4, obstaculos = {} })
+			table.insert(islas, { pos = pos, r = R, b = b })
 		end
 	end
 	-- nubes para que la subida tenga referencias de velocidad
@@ -317,7 +325,7 @@ function BiomeService.iniciar(): Folder
 	nubes.Name = "Nubes"
 	nubes.Parent = mundo
 	for i = 1, 24 do
-		local a, r, y = azar:NextNumber(0, 6.28), azar:NextNumber(210, 420), 80 + i * 58 + azar:NextNumber(-15, 15)
+		local a, r, y = azar:NextNumber(0, 6.28), azar:NextNumber(265, 450), 80 + i * 58 + azar:NextNumber(-15, 15)
 		local k = azar:NextNumber(1, 2)
 		local p, m = Kit.obra(nubes, "Nube", CF(math.sin(a) * r, y, math.cos(a) * r) * A(0, a, 0), k)
 		-- capas superpuestas, más anchas abajo y más claras arriba: volumen sin mallas
@@ -325,11 +333,80 @@ function BiomeService.iniciar(): Folder
 		for j, d in { { 0, 0, 0, 54, 9, 24 }, { -15, 6, 3, 24, 16, 22 }, { 5, 9, -2, 28, 22, 24 }, { 20, 4, 3, 20, 13, 18 }, { -4, 18, 1, 16, 12, 14 }, { 12, 16, -5, 12, 9, 12 }, { -26, 2, -2, 14, 9, 14 } } do
 			p(V(d[4], d[5], d[6]), V(d[1], d[2], d[3]), BLANCO:Lerp(Color3.fromHex("c4d4f2"), math.clamp(0.5 - d[2] * 0.028, 0, 0.5)), { nombre = "Nube", sombra = false, transp = 0.06, rot = A(0, (j % 3 - 1) * 0.2, 0) })
 		end
-		Kit.animar(m, "Flota", { Amp = 5, Vel = 0.16, Fase = i, Centro = m:GetPivot() })
+		Kit.animar(m, "Flota", { Amp = 5, Vel = 0.16, Fase = i, Centro = m:GetPivot(), Deriva = 0.004 + (i % 3) * 0.002 })
+	end
+	-- torre de carreras detrás de una arboleda, entre dos bases
+	local at = 1.5 * math.pi * 2 / Config.Bases.cantidad
+	local torre = CF(math.sin(at) * 184, 0, math.cos(at) * 184) * A(0, at, 0)
+	ChallengeService.construir(mundo, torre)
+	for y = 10, 150, 20 do
+		table.insert(ExplorationService.ocupado, { pos = torre.Position + V(0, y, 0), r = 26 })
 	end
 	mundo.Parent = workspace
+	BiomeService.medir(mundo)
+	ExplorationService.construir(mundo, BiomeService.Centros, islas, function(b)
+		-- un punto del bioma despejado y apartado del centro
+		local mejor, libre = BiomeService.Centros[b], -1
+		for i = 0, 59 do
+			local a, r = i * 2.4, Config.Biomas[b].radio * (0.35 + (i % 5) * 0.08) * (if b == 1 then 2.1 else 1)
+			local q = BiomeService.Centros[b] + V(math.sin(a) * r, 0, math.cos(a) * r)
+			local d = math.huge
+			for _, o in BiomeService.obstaculosCerca(q, 14) do
+				d = math.min(d, BiomeService.distancia(o, q))
+			end
+			if d > libre then
+				mejor, libre = q, d
+			end
+		end
+		return mejor
+	end)
 	return mundo
 end
 BiomeService.Tableros = CF()
+
+-- ---------- sitios despejados: ningún animal aparece ni camina dentro de un objeto
+local solidos: { { cf: CFrame, medio: Vector3, r: number, abajo: number, arriba: number } } = {}
+
+-- Distancia horizontal de un punto a la caja (0 = dentro).
+function BiomeService.distancia(o: Obstaculo, pos: Vector3): number
+	local q = o.cf:PointToObjectSpace(Vector3.new(pos.X, o.cf.Position.Y, pos.Z))
+	return Vector3.new(math.max(0, math.abs(q.X) - o.medio.X), 0, math.max(0, math.abs(q.Z) - o.medio.Z)).Magnitude
+end
+
+function BiomeService.obstaculosCerca(pos: Vector3, radio: number): { Obstaculo }
+	local r = {}
+	for _, s in solidos do
+		if s.abajo < pos.Y + 9 and s.arriba > pos.Y + 0.9 and (Vector3.new(s.cf.Position.X, pos.Y, s.cf.Position.Z) - pos).Magnitude < radio + s.r then
+			table.insert(r, { cf = s.cf, medio = s.medio })
+		end
+	end
+	return r
+end
+
+function BiomeService.medir(mundo: Instance)
+	for _, p in mundo:GetDescendants() do
+		if p:IsA("BasePart") and p.Transparency < 0.9 and math.max(p.Size.X, p.Size.Y, p.Size.Z) > 1.2 then
+			local cf, m = p.CFrame, p.Size / 2
+			local x, y, z = cf.XVector, cf.YVector, cf.ZVector
+			local alto = math.abs(x.Y) * m.X + math.abs(y.Y) * m.Y + math.abs(z.Y) * m.Z
+			-- caja alineada al eje vertical que envuelve a la pieza, aunque esté inclinada o tumbada
+			local derecho = math.abs(y.Y) > 0.98
+			local medio = if derecho then m else Vector3.new(math.abs(x.X) * m.X + math.abs(y.X) * m.Y + math.abs(z.X) * m.Z, alto, math.abs(x.Z) * m.X + math.abs(y.Z) * m.Y + math.abs(z.Z) * m.Z)
+			table.insert(solidos, { cf = if derecho then cf else CF(p.Position), medio = medio, r = Vector3.new(medio.X, 0, medio.Z).Magnitude, abajo = p.Position.Y - alto, arriba = p.Position.Y + alto })
+		end
+	end
+	for _, punto in BiomeService.Puntos do
+		punto.obstaculos = BiomeService.obstaculosCerca(punto.pos, punto.radio + 12)
+	end
+end
+
+-- Hueco libre alrededor de un sitio: distancia al objeto más cercano.
+function BiomeService.hueco(punto: Punto, pos: Vector3): number
+	local d = math.huge
+	for _, o in punto.obstaculos do
+		d = math.min(d, BiomeService.distancia(o, pos))
+	end
+	return d
+end
 
 return BiomeService

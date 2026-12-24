@@ -22,6 +22,9 @@ local WeatherService = require(S.WeatherService)
 local LeaderboardService = require(S.LeaderboardService)
 local CosmeticService = require(S.CosmeticService)
 local EventService = require(S.EventService)
+local ExplorationService = require(S.ExplorationService)
+local ChallengeService = require(S.ChallengeService)
+local BuildService = require(S.BuildService)
 
 local function dinero(j: Player, p: any)
 	j:SetAttribute("Dinero", p.dinero)
@@ -36,7 +39,8 @@ local function publicar(j: Player)
 	dinero(j, p)
 	JumpService.publicar(j, p)
 	BaseService.refrescar(j, p)
-	BaseService.actualizarCartel(j, "$" .. Format.corto(EconomyService.porSegundo(p)) .. "/s")
+	BaseService.actualizarCartel(j, "$" .. Format.corto(EconomyService.porSegundo(p)) .. "/s   Me gusta: " .. p.likes)
+	j:SetAttribute("Likes", p.likes)
 	j:SetAttribute("PorSegundo", EconomyService.porSegundo(p))
 	CosmeticService.revisar(p)
 	CosmeticService.publicar(j, p)
@@ -56,10 +60,16 @@ local function publicar(j: Player)
 		estrellas = p.estrellas, mutantes = p.mutantes, fusiones = p.fusiones, completadas = p.completadas, tutorial = p.tutorial,
 		logros = p.logros, titulos = p.titulos, titulo = p.titulo, biomas = p.biomas, decor = p.decor, misiones = p.misiones, record = p.record,
 		favoritos = p.favoritos, reservas = p.reservas, cosmeticos = p.cosmeticos, puesto = p.puesto, mascota = p.mascota, calidad = p.calidad, eventos = p.eventos,
+		fichas = p.fichas, tesoros = p.tesoros, cofres = p.cofres, zonas = p.zonas, vistos = p.vistos, perfectos = p.perfectos, album = p.album,
+		muebles = p.muebles, catalogo = p.catalogo, likes = p.likes, dados = p.dados, torre = p.torre, medallas = p.medallas, retos = p.retos,
 	})
 end
 AnimalService.alCambiar = publicar
 EventService.alPremiar = publicar
+ExplorationService.alCambiar = publicar
+ChallengeService.alCambiar = publicar
+BuildService.alCambiar = publicar
+JumpService.permitido = ExplorationService.permitido
 
 -- Suma avance de misión y avisa si se completa.
 local function mision(j: Player, p: any, id: string, n: number)
@@ -94,8 +104,10 @@ AnimalService.alCapturar = function(j: Player, clave: string)
 		mision(j, p, "clima", 1)
 	end
 	tutorial(p, 0)
-	if EventService.actual and EventService.actual.id == "eclipse" then
-		EventService.sumar(j, 1)
+	EventService.captura(j, a.bioma)
+	ChallengeService.avanzar(j, "capturar", a.bioma)
+	if a.rareza >= 3 then
+		ChallengeService.avanzar(j, "raro", a.bioma)
 	end
 end
 
@@ -253,6 +265,59 @@ function Acciones.calidad(_, p, c)
 	p.calidad = c
 	return true
 end
+function Acciones.album(_, p)
+	return AchievementService.album(p)
+end
+function Acciones.mueble(_, p, id)
+	return BuildService.comprar(p, id)
+end
+function Acciones.construir(j, p, x)
+	if not BaseService.enCasa(j) then
+		return false, "Vuelve a tu base para construir."
+	end
+	return BuildService.colocar(p, x)
+end
+function Acciones.derribar(j, p, i)
+	if not BaseService.enCasa(j) then
+		return false, "Vuelve a tu base para construir."
+	end
+	return BuildService.quitar(p, i)
+end
+function Acciones.visitar(j, _, uid)
+	return BuildService.visitar(j, uid)
+end
+function Acciones.megusta(j, _, uid)
+	return BuildService.meGusta(j, uid)
+end
+function Acciones.reto(j, _, b)
+	return ChallengeService.empezarReto(j, b)
+end
+function Acciones.contrarreloj(j)
+	return ChallengeService.contrarreloj(j)
+end
+function Acciones.carrera(j)
+	return ChallengeService.apuntar(j)
+end
+function Acciones.expedicion()
+	return EventService.pedirExpedicion()
+end
+local mimos: { [Player]: { [string]: number } } = {}
+function Acciones.mimar(j, p, hueco)
+	-- acariciar a un animal de tu base: da un poco de su dinero, una vez cada dos minutos
+	local clave = type(hueco) == "string" and p.colocados[hueco]
+	if not clave or not BaseService.enCasa(j) then
+		return false
+	end
+	local m = mimos[j] or {}
+	mimos[j] = m
+	if os.clock() - (m[hueco] or -1e9) < 120 then
+		return false, "Está feliz. Vuelve en un ratito."
+	end
+	m[hueco] = os.clock()
+	local v = math.floor(math.max(5, Economy.ingreso(clave) * Economy.multiplicador(p) * 15))
+	p.dinero += v
+	return true, Economy.nombre(clave) .. " te quiere. +$" .. Format.corto(v)
+end
 function Acciones.saltarTutorial(_, p)
 	p.tutorial = 4
 	return true
@@ -346,6 +411,8 @@ JumpService.iniciar()
 WeatherService.iniciar()
 LeaderboardService.iniciar()
 EventService.iniciar()
+ExplorationService.iniciar(BiomeService.Centros)
+ChallengeService.iniciar()
 
 Players.PlayerAdded:Connect(entrar)
 for _, j in Players:GetPlayers() do
@@ -356,6 +423,9 @@ Players.PlayerRemoving:Connect(function(j)
 	BaseService.liberar(j)
 	JumpService.olvidar(j)
 	EventService.olvidar(j)
+	ExplorationService.olvidar(j)
+	ChallengeService.olvidar(j)
+	mimos[j] = nil
 	fichas[j], ultimoCobro[j] = nil, nil
 	DataService.soltar(j)
 end)

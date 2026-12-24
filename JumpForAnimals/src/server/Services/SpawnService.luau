@@ -6,17 +6,48 @@ local Config = require(RS.Shared.Config)
 local Economy = require(RS.Shared.Economy)
 local Builder = require(RS.Shared.AnimalBuilder)
 local Paseo = require(RS.Shared.Paseo)
+local Conducta = require(RS.Shared.Conducta)
 local Remotes = require(RS.Shared.Remotes)
 local AnimalService = require(script.Parent.AnimalService)
 local WeatherService = require(script.Parent.WeatherService)
+local BiomeService = require(script.Parent.BiomeService)
 local SpawnService = {}
 
-type Salvaje = { pieza: BasePart, centro: Vector3, radio: number, espera: number, ancho: number }
+type Salvaje = { pieza: BasePart, centro: Vector3, radio: number, espera: number, ancho: number, punto: any }
 local azar = Random.new()
 local carpeta: Folder
 local vivos: { [BasePart]: Salvaje } = {}
 SpawnService.vivos = vivos
 SpawnService.estampida = 0 -- bioma con estampida activa, 0 = ninguna
+
+-- Busca un sitio donde el cuerpo quepa entero. Si ninguno es perfecto, devuelve el más despejado.
+local function sitioLibre(punto: any, centro: Vector3, radio: number, medio: number): (Vector3, number)
+	local mejor, hueco = centro, BiomeService.hueco(punto, centro)
+	for i = 1, 14 do
+		if hueco >= medio then
+			break
+		end
+		local a, r = azar:NextNumber(0, 6.28), math.sqrt(i / 14) * radio
+		local q = centro + Vector3.new(math.sin(a) * r, 0, math.cos(a) * r)
+		local h = BiomeService.hueco(punto, q)
+		if h > hueco then
+			mejor, hueco = q, h
+		end
+	end
+	return mejor, hueco
+end
+
+-- El camino entero tiene que estar despejado, no solo el destino.
+local function caminoLibre(punto: any, de: Vector3, a: Vector3, medio: number): boolean
+	local n = math.ceil((a - de).Magnitude / 2)
+	for i = 1, n do
+		if BiomeService.hueco(punto, de:Lerp(a, i / n)) < medio then
+			return false
+		end
+	end
+	return true
+end
+SpawnService.caminoLibre = caminoLibre
 
 local function aparecer(punto: any): BasePart
 	local a = Economy.elegir(punto.bioma, azar:NextNumber(), punto.suerte + WeatherService.suerte() + (if workspace:GetAttribute("Evento") == "eclipse" then 0.7 else 0))
@@ -37,9 +68,11 @@ local function aparecer(punto: any): BasePart
 	p.Size = Vector3.new(4, 4, 4)
 	p.Transparency = 1
 	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
-	p.CFrame = CFrame.new(punto.pos + Vector3.new(0, 2, 0))
+	local sitio = sitioLibre(punto, punto.pos, math.max(0, punto.radio - ancho * 0.25), ancho * 0.36)
+	p.CFrame = CFrame.new(sitio + Vector3.new(0, 2, 0))
 	p:SetAttribute("Animal", clave)
-	Paseo.ir(p, p.Position, p.Position + Vector3.new(azar:NextNumber(-1, 1), 0, azar:NextNumber(-1, 1)), workspace:GetServerTimeNow(), Config.Paseo.velocidad)
+	p:SetAttribute("Fase", azar:NextNumber(0, Conducta.CICLO))
+	Paseo.ir(p, p.Position, p.Position, workspace:GetServerTimeNow(), Config.Paseo.velocidad)
 	local pr = Instance.new("ProximityPrompt")
 	pr.ActionText = "Atrapar"
 	pr.ObjectText = Economy.nombre(clave)
@@ -57,7 +90,7 @@ local function aparecer(punto: any): BasePart
 			end)
 		end
 	end)
-	vivos[p] = { pieza = p, centro = p.Position, radio = math.max(0, punto.radio - ancho * 0.25), espera = 0, ancho = ancho }
+	vivos[p] = { pieza = p, centro = punto.pos + Vector3.new(0, 2, 0), punto = punto, radio = math.max(0, punto.radio - ancho * 0.25), espera = 0, ancho = ancho }
 	p:AddTag("AnimalSalvaje")
 	p.Parent = carpeta
 	local nombre = Economy.nombre(clave)
@@ -92,9 +125,15 @@ function SpawnService.pasear(ahora: number)
 				Paseo.ir(p, pos, pos, ahora, 1) -- se queda quieto mirando al jugador
 			end
 			s.espera = ahora + 1.5
+		elseif Conducta.avance(p:GetAttribute("Fase") :: number, ahora + 1.5) then
+			continue -- está a lo suyo: comer, dormir, volar...
 		elseif k >= 1 and ahora >= s.espera and cerca < 600 then
 			local a, r = azar:NextNumber(0, 6.28), math.sqrt(azar:NextNumber()) * s.radio
 			local meta = s.centro + Vector3.new(math.sin(a) * r, 0, math.cos(a) * r)
+			if not caminoLibre(s.punto, pos, meta, math.min(s.ancho * 0.36, BiomeService.hueco(s.punto, pos))) then
+				s.espera = ahora + 0.8 -- lo intenta por otro lado
+				continue
+			end
 			Paseo.ir(p, pos, meta, ahora, Config.Paseo.velocidad * (0.8 + s.ancho * 0.03))
 			s.espera = ahora + (meta - pos).Magnitude / Config.Paseo.velocidad + azar:NextNumber(Config.Paseo.pausa[1], Config.Paseo.pausa[2])
 		end

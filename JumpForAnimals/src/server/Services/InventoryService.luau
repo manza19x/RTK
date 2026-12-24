@@ -26,6 +26,26 @@ function InventoryService.lleno(p: any): boolean
 	return InventoryService.huecoLibre(p) == nil and InventoryService.enMochila(p) >= Config.Base.mochilaMax
 end
 
+-- Apunta en el álbum: capturas, fecha de la primera y mutaciones vistas.
+function InventoryService.anotar(p: any, clave: string, captura: boolean)
+	local a, m = Economy.leer(clave)
+	if not a then
+		return
+	end
+	p.indice[a.id] = true
+	local f = p.fichas[a.id]
+	if not f then
+		f = { n = 0, f = os.time(), m = {} }
+		p.fichas[a.id] = f
+	end
+	if captura then
+		f.n += 1
+	end
+	if m then
+		f.m[m.id] = true
+	end
+end
+
 -- clave: "Perro" o "Perro#Golden". Devuelve (añadido, esNuevo)
 function InventoryService.agregar(p: any, id: string): (boolean, boolean)
 	local a, m = Economy.leer(id)
@@ -42,7 +62,7 @@ function InventoryService.agregar(p: any, id: string): (boolean, boolean)
 		p.mochila[id] = (p.mochila[id] or 0) + 1
 	end
 	local nuevo = not p.indice[a.id]
-	p.indice[a.id] = true
+	InventoryService.anotar(p, id, true)
 	p.capturas += 1
 	if m then
 		p.mutantes += 1
@@ -148,6 +168,7 @@ function InventoryService.fusionar(p: any, id: string): (boolean, string?)
 		InventoryService.quitarDeMochila(p, id)
 	end
 	p.mochila[nueva] = (p.mochila[nueva] or 0) + 1
+	InventoryService.anotar(p, nueva, false)
 	p.fusiones += 1
 	return true, "¡Conseguiste " .. Economy.nombre(nueva) .. "!"
 end

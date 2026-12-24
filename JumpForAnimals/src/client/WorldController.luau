@@ -15,6 +15,19 @@ local Calidad = require(script.Parent.Calidad)
 local World = { efectos = true }
 local jugador = Players.LocalPlayer
 World.alCambiar = function(_b: number) end
+World.noche = 0 -- 0 = de día, 1 = de noche
+function World.suelo(b: number): number
+	return Config.Biomas[b].y
+end
+-- Hora del ciclo según el reloj del servidor. Devuelve (hora de 0 a 24, cuánto es de noche).
+function World.ciclo(t: number): (number, number)
+	local f = t % Config.Dia.dura / Config.Dia.dura
+	local dia = 1 - Config.Dia.noche
+	local hora = if f < dia then 6.4 + f / dia * 11.4 else (17.8 + (f - dia) / Config.Dia.noche * 12.6) % 24
+	-- anochece y amanece poco a poco
+	local n = if f < dia then math.max(0, 1 - f / 0.05) * 0.5 + math.max(0, 1 - (dia - f) / 0.05) * 0.5 else math.min(1, 0.5 + math.min(f - dia, 1 - f) / 0.05 * 0.5)
+	return hora, n
+end
 
 -- luz = hora del día, bri = Brightness, exp = exposición, den/haze = niebla, sat/con = color, blo = resplandor, vel = partículas
 local AMBIENTE = {
@@ -34,6 +47,8 @@ local LUZ_EVENTO: { [string]: { bri: number, exp: number, tinte: Color3, fuerza:
 	eclipse = { bri = 0.3, exp = -0.12, tinte = Color3.fromHex("ffb86a"), fuerza = 0.4 },
 	cristales = { bri = 0.9, exp = 0.02, tinte = Color3.fromHex("9fefff"), fuerza = 0.35 },
 	aurora = { bri = 0.45, exp = 0.02, tinte = Color3.fromHex("8dffd8"), fuerza = 0.35 },
+	reliquias = { bri = 1, exp = 0.02, tinte = Color3.fromHex("fff0b0"), fuerza = 0.2 },
+	expedicion = { bri = 0.95, exp = 0, tinte = Color3.fromHex("ffd9b0"), fuerza = 0.2 },
 	gigantes = { bri = 0.85, exp = 0, tinte = Color3.fromHex("ffc0c0"), fuerza = 0.25 },
 }
 
@@ -109,7 +124,7 @@ local function tablon()
 		for _, e in Config.Eventos.lista do
 			if e.id == workspace:GetAttribute("Evento") then
 				titulo = e.nombre
-				detalle = e.objetivo .. "\nEquipo: " .. tostring(workspace:GetAttribute("EventoN") or 0) .. "/" .. tostring(workspace:GetAttribute("EventoMeta") or 0) .. "\nPremio: " .. e.estrellas .. " estrellas"
+				detalle = tostring(workspace:GetAttribute("EventoObjetivo") or e.objetivo) .. "\nEquipo: " .. tostring(workspace:GetAttribute("EventoN") or 0) .. "/" .. tostring(workspace:GetAttribute("EventoMeta") or 0) .. "\nPremio: " .. e.estrellas .. " estrellas"
 			end
 		end
 		if g.T.Text ~= titulo then
@@ -186,10 +201,22 @@ function World.iniciar()
 		local cielo, brillo, tono = B[i].cielo:Lerp(B[j].cielo, k), B[i].brillo:Lerp(B[j].brillo, k), B[i].color:Lerp(B[j].color, k)
 		-- la hora pasa por la noche hacia delante, nunca al revés
 		local h1, h2 = a.luz, if b.luz < a.luz - 6 then b.luz + 24 else b.luz
-		Lighting.ClockTime = (h1 + (h2 - h1) * k) % 24
-		Lighting.Brightness = m("bri")
+		local hora = (h1 + (h2 - h1) * k) % 24
+		-- ciclo de día y noche en los biomas de abajo; del Volcán hacia arriba cada uno tiene su propio cielo
+		local peso = if i <= 4 then 1 elseif i == 5 then 1 - k else 0
+		local reloj, n = World.ciclo(workspace:GetServerTimeNow())
+		n *= peso
+		World.noche = n
+		if peso == 1 then
+			hora = reloj
+		elseif peso > 0 then
+			hora = (reloj + ((hora - reloj + 12) % 24 - 12) * (1 - peso)) % 24
+		end
+		Lighting.ClockTime = hora
+		cielo = cielo:Lerp(Color3.fromHex("1c2a5e"), n * 0.72)
+		Lighting.Brightness = m("bri") * (1 - n * 0.45)
 		Lighting.ExposureCompensation = m("exp")
-		local gris = m("amb")
+		local gris = m("amb") * (1 - n * 0.22)
 		Lighting.Ambient = Color3.new(gris, gris, gris * 1.08):Lerp(cielo, 0.28)
 		Lighting.OutdoorAmbient = Color3.new(gris, gris, gris * 1.08):Lerp(cielo, 0.38)
 		Lighting.ColorShift_Top = brillo:Lerp(Color3.new(), 0.8)
@@ -252,7 +279,7 @@ function World.iniciar()
 		end
 		local pos = Calidad.ojo()
 		caja.CFrame = CFrame.new(pos)
-		if cuenta % 3 == 0 and math.abs(pos.Y - ultimaY) > 0.5 then
+		if cuenta % 3 == 0 and (math.abs(pos.Y - ultimaY) > 0.5 or cuenta % 30 == 0) then
 			ultimaY = pos.Y
 			mezclar(pos.Y - 8)
 		end

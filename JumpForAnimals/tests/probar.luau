@@ -40,6 +40,7 @@ j.Character = c
 j.Parent = P
 M.jugador = j
 P.LocalPlayer = j
+raiz.Anchored = false
 local cam = I.new("Camera")
 cam.Parent = ws
 ws.CurrentCamera = cam
@@ -382,6 +383,7 @@ do
 	ver("lo de evento no se compra", not (Cos.usar(q, "estela", "aurora")) and q.estrellas == 999)
 	ver("evento regala una sola vez", Cos.regalar(q, "aurora") == "Aurora" and Cos.regalar(q, "aurora") == nil and (Cos.usar(q, "estela", "aurora")))
 	ver("cosmético inventado", not (Cos.usar(q, "estela", "zzz")) and not (Cos.usar(q, "zzz", "fuego")) and not (Cos.usar(q, 4, {})))
+	ver("lo del álbum no se compra", not (Cos.usar(q, "estela", "leyenda")))
 	ver("acompañante propio", (Cos.mascota(q, "Gato")) and q.mascota == "Gato")
 	ver("acompañante ajeno no", not (Cos.mascota(q, "Quimera")) and q.mascota == "Gato")
 	q.mochila.Gato = nil
@@ -420,7 +422,7 @@ do
 			Ev.paso()
 			M.avanzar(0.55, 0.55)
 			local p = ws.Evento:GetChildren()[1]
-			if id == "eclipse" then
+			if id == "eclipse" or (id == "expedicion" and Ev.fase() == 2) then
 				mod("AnimalService").alCapturar(j, "Perro")
 			elseif p then
 				raiz.CFrame = p.CFrame
@@ -448,7 +450,7 @@ do
 	for k in yo.cosmeticos do
 		tiene += 1
 	end
-	ver("cinco cosméticos de evento", tiene == 6, tiene)
+	ver("un cosmético por evento", tiene == 8, tiene)
 	Ev.empezar("cristales")
 	Ev.sumar(j, 2)
 	local e1 = yo.estrellas
@@ -490,6 +492,465 @@ do
 	ver("64 gestos propios y válidos", total64 == 64 and #malos == 0, table.concat(malos, " "))
 end
 
+-- ---- versión 4
+local Ex, Ch, Bu, BS
+local j2
+do
+	M.servidor = true
+	Ex, Ch, Bu, BS = mod("ExplorationService"), mod("ChallengeService"), mod("BuildService"), mod("BiomeService")
+	local D, Inv, Ev, Js, Ap4 = mod("DataService"), mod("InventoryService"), mod("EventService"), mod("JumpService"), mod("SpawnService")
+	local RSh = game:GetService("ReplicatedStorage").Shared
+	local E4, Conf, Mu, Con, Fi = M.modulo(RSh.Economy), M.modulo(RSh.Config), M.modulo(RSh.Muebles), M.modulo(RSh.Conducta), M.modulo(RSh.Fichas)
+	local G = 196.2
+	-- segundo jugador
+	j2 = I.new("Player")
+	j2.Name, j2.UserId, j2.DisplayName = "Luna", 88, "Luna"
+	local c2 = I.new("Model")
+	c2.Name = "Luna"
+	local r2 = I.new("Part")
+	r2.Name = "HumanoidRootPart"
+	r2.AssemblyLinearVelocity = V3.new()
+	r2.Parent = c2
+	c2.Parent = ws
+	j2.Character = c2
+	j2.Parent = P
+	P.PlayerAdded:disparar(j2)
+	M.avanzar(0.5)
+	local p1, p2 = D.get(j), D.get(j2)
+	ver("entra un segundo jugador con su propia base", p2 ~= nil and j2:GetAttribute("Base") == 2 and j:GetAttribute("Base") == 1)
+	local function como(quien, ...)
+		M.jugador = quien
+		local a, b = pedir(...)
+		M.jugador = j
+		return a, b
+	end
+
+	-- ---------- biomas e islas alcanzables
+	-- tiempo de vuelo de un salto que sube h y vuelve a caer en una isla a altura d; en el aire se avanza a 52
+	local function alcance(sube, cae)
+		return 52 * (math.sqrt(2 * sube / G) + math.min(math.sqrt(2 * cae / G), cae / 100 + 0.6))
+	end
+	for b = 1, 7 do
+		local de, a = BS.Centros[b], BS.Centros[b + 1]
+		local h = Conf.Biomas[b + 1].y - Conf.Biomas[b].y + 12
+		local lejos = V3.new(a.X - de.X, 0, a.Z - de.Z).Magnitude - Conf.Biomas[b + 1].radio * 0.7
+		ver("de " .. Conf.Biomas[b].nombre .. " a " .. Conf.Biomas[b + 1].nombre .. " en un salto", alcance(h, 12) > lejos and math.sqrt(2 * G * h) <= 1000)
+	end
+	local lejanas = {}
+	for _, x in Ex.sitios do
+		-- con la potencia que ya llega al siguiente bioma, saltando desde el borde del suyo
+		local c0 = BS.Centros[x.b]
+		local h = x.pos.Y - Conf.Biomas[x.b].y
+		local borde = if x.b == 1 then 190 else Conf.Biomas[x.b].radio * 0.7
+		local d = V3.new(x.pos.X - c0.X, 0, x.pos.Z - c0.Z).Magnitude - borde - x.r
+		local total = (if Conf.Biomas[x.b + 1] then Conf.Biomas[x.b + 1].y - Conf.Biomas[x.b].y else 165) + 12
+		if d > alcance(total, total - h) then
+			table.insert(lejanas, string.format("b%d y%.0f d%.0f", x.b, x.pos.Y, d))
+		end
+	end
+	ver("todas las islas se alcanzan saltando", #lejanas == 0, #lejanas .. "/" .. #Ex.sitios .. " " .. table.concat(lejanas, "; ", 1, math.min(4, #lejanas)))
+	-- parkour, camino secreto y torre: cada paso cabe en un salto corto a 28 studs/s
+	local corto = Conf.Salto.corto
+	local v0 = math.sqrt(2 * G * corto)
+	local function pasoCorto(de, a, medio)
+		local sube = a.Y - de.Y
+		if sube > corto - 1 then
+			return false
+		end
+		local t = (v0 + math.sqrt(v0 * v0 - 2 * G * sube)) / G
+		return V3.new(a.X - de.X, 0, a.Z - de.Z).Magnitude - medio < 28 * t * 0.9
+	end
+	local malos = 0
+	for _, k in Ex.parkours do
+		for i = 2, 7 do
+			malos += if pasoCorto(k.placas[i - 1], k.placas[i], 4.4) then 0 else 1
+		end
+		malos += if pasoCorto(k.placas[7], k.cofre, 7) then 0 else 1
+	end
+	ver("los 7 parkour se pueden terminar", #Ex.parkours == 7 and malos == 0, malos)
+	malos = 0
+	for i = 2, #Ch.placas do
+		malos += if pasoCorto(Ch.placas[i - 1], Ch.placas[i], 5) then 0 else 1
+	end
+	ver("la torre se puede subir entera", #Ch.placas == Conf.Torre.pisos and malos == 0 and pasoCorto(Ch.salida - V3.new(0, 3, 0), Ch.placas[1], 5), malos)
+	ver("cinco anillos por tramo", #Ex.anillos == 35)
+	ver("cuarenta coleccionables", #Ex.tesoros == 40)
+	-- la exploración no tapa la subida: nada sólido que no se atraviese al saltar
+	local tapa = 0
+	for _, d in ws.Mundo:GetDescendants() do
+		if d:IsA("BasePart") and d.CanCollide and d.CFrame.Position.Y > 45 and d.CollisionGroup ~= "Isla" then
+			tapa += 1
+		end
+	end
+	ver("todo lo que hay en el aire se atraviesa al subir", tapa == 0, tapa)
+	-- islas nuevas separadas entre sí
+	local choca = 0
+	for a = 1, #Ex.sitios do
+		for b = a + 1, #Ex.sitios do
+			local x, y = Ex.sitios[a], Ex.sitios[b]
+			if (x.pos - y.pos).Magnitude < (x.r + y.r) * 0.95 then
+				choca += 1
+			end
+		end
+	end
+	ver("ninguna isla se mete en otra", choca == 0, choca)
+
+	-- ---------- animales fuera de los objetos: se muestrean apariciones y paseos en los 88 puntos
+	local dentro, camino, peor, pr = 0, 0, 1e9, 0
+	local azar4 = 0
+	for _ = 1, 3 do
+		for _, punto in BS.Puntos do
+			local pz = Ap4.aparecer(punto)
+			local sv = Ap4.vivos[pz]
+			local h = BS.hueco(punto, pz.CFrame.Position - V3.new(0, 2, 0))
+			pr += 1
+			peor = math.min(peor, h - sv.ancho * 0.36)
+			if h < math.min(sv.ancho * 0.36, 1.2) then
+				dentro += 1
+			end
+			Ap4.vivos[pz] = nil
+			pz:Destroy()
+		end
+	end
+	ver("ningún animal aparece dentro de un objeto", dentro == 0, dentro .. "/" .. pr .. " peor hueco " .. peor)
+	raiz.CFrame, r2.CFrame = CF.new(0, 30, 0), CF.new(0, 40, 0)
+	for _ = 1, 60 do
+		M.avanzar(0.5, 0.25)
+		for pz, sv in Ap4.vivos do
+			azar4 += 1
+			if BS.hueco(sv.punto, pz.CFrame.Position - V3.new(0, 2, 0)) < 0.4 then
+				camino += 1
+			end
+		end
+	end
+	ver("ningún animal camina a través de un objeto", camino == 0 and azar4 > 3000, camino .. "/" .. azar4)
+
+	-- ---------- conductas
+	local raras, tipos = {}, {}
+	for _, a in E4.Lista do
+		local t = Fi[a.id].conducta
+		tipos[t] = true
+		for _, u in { 0, 1 } do
+			local q = Con.pose(a.id, u, 6)
+			local giro = (q.cabeceo + 0.001) % (math.pi * 2)
+			if math.abs(q.x) + math.abs(q.y) + math.abs(q.z) > 0.05 or giro > 0.02 or q.visible < 0.99 or q.dormido then
+				table.insert(raras, a.id .. u)
+			end
+		end
+		for i = 0, 60 do
+			local q = Con.pose(a.id, i / 60, 6)
+			if math.abs(q.x) > 9 or math.abs(q.z) > 9 or q.y > 8 or q.y < -4 then
+				table.insert(raras, a.id .. "!")
+				break
+			end
+		end
+	end
+	ver("cada conducta empieza y acaba en reposo sin alejarse", #raras == 0, table.concat(raras, " "))
+	ver("nueve conductas distintas", E4.contar(tipos) == 9, E4.contar(tipos))
+	ver("conejo brinca, perro persigue, gato duerme", Fi.Conejo.conducta == "brinco" and Fi.Perro.conducta == "mariposa" and Con.pose("Gato", 0.6, 5).dormido and Con.pose("Aguila", 0.5, 5).y > 3)
+
+	-- ---------- exploración con un jugador
+	p1.salto, p1.perfectos, p1.record = 78, 0, 100000
+	p1.vistos = 1
+	Js.publicar(j, p1)
+	local function mover(q)
+		raiz.CFrame = CF.new(q)
+		Ex.seguir(j, q)
+	end
+	local function lento(q) -- quieto en un sitio
+		mover(q)
+		mover(q)
+	end
+	local e0 = p1.estrellas
+	Ex.olvidar(j)
+	local an = Ex.anillos[1]
+	lento(an.pos - V3.new(0, 25, 0))
+	local d0 = p1.dinero
+	mover(an.pos + V3.new(2, 45, 1)) -- cruza a 700 studs por segundo
+	ver("cruzar un anillo muy rápido cuenta", p1.dinero > d0)
+	d0 = p1.dinero
+	mover(an.pos - V3.new(0, 25, 0))
+	ver("el mismo anillo no paga dos veces seguidas", p1.dinero == d0)
+	lento(Ex.anillos[2].pos + V3.new(14, -20, 0))
+	mover(Ex.anillos[2].pos + V3.new(14, 20, 0))
+	ver("pasar por fuera no cuenta", p1.dinero == d0)
+	mover(Ex.anillos[3].pos + V3.new(200, -10, 0))
+	mover(Ex.anillos[3].pos + V3.new(0, 10, 0))
+	ver("teletransportarse no cuenta", p1.dinero == d0)
+	-- aterrizaje perfecto
+	local di = Ex.dianas[1]
+	lento(di.pos + V3.new(0, 90, 0))
+	for y = 80, 10, -14 do
+		mover(di.pos + V3.new(1, y, 1))
+	end
+	lento(di.pos + V3.new(1, 3, 1))
+	ver("aterrizaje perfecto", p1.perfectos == 1, p1.perfectos)
+	lento(di.pos + V3.new(0, 90, 0))
+	mover(di.pos + V3.new(9, 20, 0))
+	lento(di.pos + V3.new(9, 3, 0))
+	lento(di.pos + V3.new(0, 3, 0))
+	ver("caer fuera y entrar andando no cuenta", p1.perfectos == 1, p1.perfectos)
+	-- coleccionables: los 40 y sus 8 trofeos
+	e0 = p1.estrellas
+	for _, t in Ex.tesoros do
+		lento(t.pos + V3.new(0, 1, 0))
+	end
+	ver("los 40 coleccionables se recogen una vez", E4.contar(p1.tesoros) == 40 and E4.contar(p1.zonas) == 8 and p1.catalogo.trofeo1 and p1.catalogo.trofeo8)
+	e0 = p1.estrellas
+	lento(Ex.tesoros[1].pos)
+	ver("un coleccionable no se repite", p1.estrellas == e0)
+	-- descubrir biomas
+	p1.vistos = 1
+	e0 = p1.estrellas
+	lento(BS.Centros[2] + V3.new(20, 3, 0))
+	ver("descubrir la Jungla", p1.vistos == 2 and p1.estrellas == e0 + 10, p1.estrellas - e0)
+	lento(BS.Centros[2] + V3.new(20, 3, 0))
+	ver("solo la primera vez", p1.estrellas == e0 + 10)
+	-- cofres
+	local k1 = Ex.parkours[1]
+	Ex.tramos[j] = {}
+	e0 = p1.estrellas
+	lento(k1.cofre + V3.new(0, 3, 0))
+	local cofres = {}
+	for _, d in ws.Mundo.Exploracion:GetDescendants() do
+		if d.ClassName == "Model" and d:GetAttribute("Cofre") then
+			cofres[d:GetAttribute("Cofre")] = d:FindFirstChildWhichIsA("ProximityPrompt", true)
+		end
+	end
+	ver("14 cofres", E4.contar(cofres) == 14, E4.contar(cofres))
+	cofres.k1.Triggered:disparar(j)
+	ver("el cofre del parkour pide hacer el recorrido", p1.estrellas == e0)
+	for _, q in k1.placas do
+		lento(q + V3.new(0, 3, 0))
+	end
+	lento(k1.cofre + V3.new(0, 3, 0))
+	cofres.k1.Triggered:disparar(j)
+	ver("con el recorrido hecho se abre", p1.estrellas == e0 + Conf.Exploracion.parkourEstrellas and p1.cofres.k1)
+	cofres.k1.Triggered:disparar(j)
+	ver("no se abre dos veces seguidas", p1.estrellas == e0 + Conf.Exploracion.parkourEstrellas)
+	lento(BS.Centros[2])
+	d0 = p1.dinero
+	cofres.c1.Triggered:disparar(j)
+	ver("un cofre no se abre de lejos", p1.dinero == d0)
+	-- escalar por encima de tu salto no te devuelve a casa, volar sí
+	p1.salto, p1.rebirths = 0, 0
+	Js.publicar(j, p1)
+	M.avanzar(21)
+	raiz.CFrame = CF.new(Ch.placas[20] + V3.new(0, 3, 0))
+	local devuelto = false
+	for _ = 1, 6 do
+		M.avanzar(0.25)
+		devuelto = devuelto or raiz.CFrame.Position.Y < 60
+	end
+	ver("en la torre no te echa el control de altura", not devuelto)
+	M.avanzar(7)
+	raiz.CFrame = CF.new(0, 700, 0)
+	for _ = 1, 40 do
+		M.avanzar(0.25)
+	end
+	ver("volar sin salto suficiente te devuelve a la base", raiz.CFrame.Position.Y < 60, raiz.CFrame.Position.Y)
+
+	-- coste: seguimiento de 8 jugadores durante un segundo de juego
+	local reloj0 = os.clock()
+	for i = 1, 80 * 20 do
+		Ex.seguir(j, V3.new(300, 100 + i % 7, 300))
+	end
+	local ms = (os.clock() - reloj0) / 20 * 1000
+	print(string.format("seguimiento de 8 jugadores: %.2f ms por segundo de juego", ms))
+	ver("el seguimiento es barato", ms < 40, ms)
+
+	-- ---------- torre, contrarreloj y carrera de dos
+	local function subir(quien, r, cada)
+		for i = Conf.Torre.control, Conf.Torre.pisos, Conf.Torre.control do
+			M.avanzar(cada)
+			r.CFrame = CF.new(Ch.placas[i] + V3.new(0, 3, 0))
+			M.avanzar(0.15)
+		end
+	end
+	pedir("contrarreloj")
+	ver("contrarreloj: te lleva a la salida", (raiz.CFrame.Position - Ch.salida).Magnitude < 2 and type(j:GetAttribute("Reloj")) == "number")
+	e0 = p1.estrellas
+	raiz.CFrame = CF.new(Ch.placas[24] + V3.new(0, 3, 0))
+	M.avanzar(20)
+	ver("ir directo a la meta no vale", p1.torre == 0)
+	pedir("contrarreloj")
+	subir(j, raiz, 13)
+	ver("contrarreloj: marca y medallas", p1.torre > 50 and p1.torre < 60 and p1.medallas.Plata and p1.medallas.Bronce and not p1.medallas.Oro and p1.estrellas == e0 + 13, p1.torre)
+	pedir("contrarreloj")
+	subir(j, raiz, 1)
+	ver("un tiempo imposible no cuenta", p1.torre > 50, p1.torre)
+	pedir("contrarreloj")
+	subir(j, raiz, 8)
+	ver("medalla de oro y podio", p1.medallas.Oro and p1.catalogo.podio and p1.torre < 40, p1.torre)
+	ver("carrera: solo no se corre", (pedir("carrera")) and not (pedir("carrera")))
+	M.avanzar(21)
+	ver("carrera cancelada sin rival", ws:GetAttribute("Carrera") == nil and j:GetAttribute("EnCarrera") == nil)
+	ver("se apuntan dos", (pedir("carrera")) and (como(j2, "carrera")) and ws:GetAttribute("CarreraN") == 2)
+	M.avanzar(20.5)
+	ver("arrancan juntos y quietos", ws:GetAttribute("Carrera") == "corre" and raiz.Anchored and r2.Anchored and j:GetAttribute("Reloj") == j2:GetAttribute("Reloj"))
+	M.avanzar(3)
+	ver("salen a la vez", not raiz.Anchored and not r2.Anchored)
+	local a1, a2 = p1.estrellas, p2.estrellas
+	subir(j2, r2, 5)
+	ver("gana quien llega primero", p2.estrellas >= a2 + Conf.Torre.carrera.primero and p1.estrellas == a1 and ws:GetAttribute("Carrera") == "corre")
+	subir(j, raiz, 1)
+	ver("el segundo también cobra y se cierra", p1.estrellas == a1 + Conf.Torre.carrera.resto and ws:GetAttribute("Carrera") == nil, p1.estrellas - a1)
+	ver("hay que esperar para otra carrera", not (pedir("carrera")))
+
+	-- ---------- retos por bioma: los ocho, empezando solo en su bioma
+	raiz.CFrame = CF.new(0, 4, 0)
+	ver("reto en otro bioma rechazado", not (pedir("reto", 5)) and not (pedir("reto", 99)) and not (pedir("reto", "x")))
+	for b, r in Conf.Retos do
+		raiz.CFrame = CF.new(BS.Centros[b] + V3.new(0, 4, 0))
+		p1.salto, p1.vistos = 78, 8
+		local st = p1.estrellas
+		local ok = pedir("reto", b)
+		for _ = 1, r.meta do
+			Ch.avanzar(j, r.tipo, b)
+		end
+		ver("reto de " .. Conf.Biomas[b].nombre, ok and p1.retos["b" .. b] and p1.estrellas == st + 6 + 2 * b and j:GetAttribute("Reto") == nil, p1.estrellas - st)
+	end
+	raiz.CFrame = CF.new(0, 4, 0)
+	pedir("reto", 1)
+	M.avanzar(92)
+	ver("el reto caduca", j:GetAttribute("Reto") == nil)
+
+	-- ---------- construcción
+	local function caso(id, x, z, r)
+		return (pedir("construir", { id = id, x = x, z = z, r = r or 0 }))
+	end
+	pedir("volver")
+	p1.muebles, p1.decor = {}, {}
+	ver("coloca una losa gratis", caso("losa", 20, -36) and #p1.muebles == 1)
+	ver("no encima de otra", not caso("losa", 21, -36))
+	ver("sí un mueble sobre el camino", caso("valla", 20, -36))
+	ver("fuera del jardín no", not caso("losa", 0, 0) and not caso("losa", 60, 0) and not caso("losa", 0 / 0, 0))
+	ver("no sin desbloquear", not caso("banco", 30, 36) and not caso("arca", 30, 36))
+	p1.estrellas = 10
+	ver("desbloquea con estrellas", (pedir("mueble", "banco")) and p1.estrellas == 6 and caso("banco", 30, 36))
+	ver("lo especial no se compra", not (pedir("mueble", "arca")) and not (pedir("mueble", "nada")) and not (pedir("mueble", 7)))
+	p1.decor.cerezos = true
+	ver("respeta las decoraciones", not caso("losa", 0, 36))
+	p1.decor = {}
+	ver("con giro cambia la huella", caso("valla", 40, 0, 1) and not caso("valla", 40, 10, 0))
+	ver("se ven en la base", ws.Mundo.Base1:FindFirstChild("Mueble") ~= nil)
+	ver("quita uno", (pedir("derribar", 1)) and #p1.muebles == 3 and not (pedir("derribar", 99)))
+	raiz.CFrame = CF.new(0, 4, 0)
+	ver("lejos de la base no se construye", not caso("losa", -20, -36))
+	pedir("volver")
+	for x = -39, 39, 4 do
+		for _, z in { 33, 37, 41 } do
+			caso("losa", x, z)
+		end
+	end
+	ver("tope de objetos", #p1.muebles == Conf.Construir.max, #p1.muebles)
+	for _, m in Mu.lista do
+		assert(m.precio or m.pide, m.id)
+	end
+	ver("31 muebles en 7 categorías", #Mu.lista == 31, #Mu.lista)
+
+	-- ---------- visitas y me gusta
+	ver("me gusta de lejos no", not (como(j2, "megusta", 77)))
+	ver("visita la base de otro", (como(j2, "visitar", 77)) and (r2.CFrame.Position - ws.Mundo.Base1.PrimaryPart.CFrame.Position).Magnitude < 50)
+	local st = p1.estrellas
+	ver("me gusta", (como(j2, "megusta", 77)) and p1.likes == 1 and p1.estrellas == st + 1 and j:GetAttribute("Likes") == 1)
+	ver("solo uno al día", not (como(j2, "megusta", 77)) and p1.likes == 1)
+	ver("a uno mismo no", not (pedir("megusta", 77)) and not (pedir("megusta", 12345)))
+
+	-- ---------- álbum
+	local q = D.nuevo()
+	Inv.agregar(q, "Perro#Golden")
+	Inv.agregar(q, "Perro")
+	ver("ficha: capturas, fecha y mutación", q.fichas.Perro.n == 2 and q.fichas.Perro.f > 1.7e9 and q.fichas.Perro.m.Golden)
+	q.mochila = { Gato = 4 }
+	q.indice.Gato = true
+	Inv.fusionar(q, "Gato")
+	ver("fusionar descubre la mutación", q.fichas.Gato.m.Golden and q.fichas.Gato.n == 0)
+	q.estrellas = 0
+	local Ach = mod("AchievementService")
+	ver("sin los 64 no hay premio", not (Ach.album(q)))
+	for _, a in E4.Lista do
+		q.indice[a.id] = true
+	end
+	ver("premio por los 64", (Ach.album(q)) and q.estrellas == 250 and q.titulos["Maestro del Álbum"] and q.catalogo.arca and q.cosmeticos["estela:leyenda"])
+	ver("una sola vez", not (Ach.album(q)) and q.estrellas == 250)
+
+	-- ---------- progreso: una partida de la versión 3 y salir y volver a entrar
+	local v3 = D.sanear({ dinero = 9e9, salto = 33, record = 9000, rebirths = 2, espacios = 14, estrellas = 77, capturas = 300, indice = { Perro = true, Tigre = true }, mochila = { ["Tigre#Galaxy"] = 1 }, colocados = { ["1"] = "Perro" }, favoritos = { Perro = true }, cosmeticos = { ["skin:lava"] = true }, puesto = { skin = "lava" }, mascota = "Perro", eventos = 3, calidad = "media" })
+	ver("la versión 3 carga entera", v3.dinero == 9e9 and v3.salto == 33 and v3.rebirths == 2 and v3.estrellas == 77 and v3.favoritos.Perro and v3.puesto.skin == "lava" and v3.mascota == "Perro" and v3.calidad == "media")
+	ver("y recibe álbum y biomas vistos", v3.fichas.Tigre.n == 1 and v3.fichas.Tigre.f == 0 and v3.fichas.Tigre.m.Galaxy and v3.vistos == 4 and #v3.muebles == 0, v3.vistos)
+	local sucio = D.sanear({ tesoros = { ["1_1"] = true, ["9_9"] = true, x = true }, muebles = { { id = "losa", x = 20, z = -36, r = 0 }, { id = "losa", x = 20, z = -36, r = 0 }, { id = "nada", x = 1, z = 1, r = 0 }, { id = "losa", x = 0 / 0, z = 0, r = 0 }, 7 }, catalogo = { banco = true, falso = true }, vistos = 99, fichas = { Perro = { n = -4 } }, dados = 5, torre = "x" })
+	ver("limpia lo nuevo", sucio.tesoros["1_1"] and E4.contar(sucio.tesoros) == 1 and #sucio.muebles == 1 and sucio.catalogo.banco and not sucio.catalogo.falso and sucio.vistos == 8 and next(sucio.fichas) == nil and sucio.torre == 0)
+	local serdeo = serde.encode("json", p2)
+	p2.dinero, p2.estrellas = 12345, 44
+	p2.tesoros["1_2"], p2.likes, p2.vistos = true, 6, 3
+	Inv.agregar(p2, "Vaca")
+	como(j2, "volver")
+	como(j2, "construir", { id = "losa", x = -20, z = -36, r = 0 })
+	local f0 = p2.fichas.Vaca.f
+	P.PlayerRemoving:disparar(j2)
+	ver("sale: base libre y datos soltados", D.get(j2) == nil and #serdeo > 10)
+	P.PlayerAdded:disparar(j2)
+	M.avanzar(0.5)
+	p2 = D.get(j2)
+	ver("vuelve a entrar con todo su progreso", p2.dinero >= 12345 and p2.estrellas == 44 and p2.tesoros["1_2"] and p2.likes == 6 and p2.vistos == 3 and p2.fichas.Vaca.f == f0 and #p2.muebles == 1 and p2.torre > 0)
+	ver("y su mueble vuelve a su base", ws.Mundo["Base" .. j2:GetAttribute("Base")]:FindFirstChild("Mueble") ~= nil)
+	ver("el otro jugador no pierde nada", D.get(j) == p1 and p1.likes == 1)
+
+	-- ---------- favoritos protegidos por todos los caminos
+	p1.mochila, p1.favoritos, p1.reservas = { Oveja = 8 }, { Oveja = true }, {}
+	pedir("vender", "Oveja")
+	pedir("repetidos")
+	pedir("fusionar", "Oveja")
+	pedir("renacer")
+	ver("un favorito no se pierde de ninguna forma", p1.mochila.Oveja == 8 or (p1.mochila.Oveja or 0) + (function()
+		local n = 0
+		for _, x in p1.colocados do
+			n += if x == "Oveja" then 1 else 0
+		end
+		return n
+	end)() == 8)
+	p1.favoritos, p1.mochila = {}, {}
+
+	-- ---------- eventos con dos jugadores
+	for id, x in Ev.porId do
+		p1.estrellas, p2.estrellas = 0, 0
+		Ev.empezar(id)
+		ver(id .. " con dos: la meta es de equipo", ws:GetAttribute("EventoMeta") == x.meta * 2)
+		Ev.sumar(j, x.meta * 2 - 2)
+		Ev.sumar(j2, 2) -- por debajo del mínimo
+		ver(id .. " con dos: cobra solo quien ayuda de verdad", Ev.terminar() and p1.estrellas == x.estrellas and p2.estrellas == 0, p1.estrellas .. "/" .. p2.estrellas)
+	end
+	p1.estrellas, p2.estrellas = 0, 0
+	Ev.empezar("cristales")
+	Ev.sumar(j, 14)
+	Ev.sumar(j2, 10)
+	Ev.terminar()
+	ver("los dos cobran si los dos ayudan", p1.estrellas == 12 and p2.estrellas == 12)
+	Ev.empezar("aurora")
+	Ev.sumar(j, 15)
+	P.PlayerRemoving:disparar(j2)
+	j2.Parent = nil
+	Ev.sumar(j, 5)
+	ver("si uno se va a mitad, el otro lo termina", Ev.terminar() and p1.estrellas > 12)
+	-- expedición: el bioma es uno al que llegan todos
+	p1.salto = 0
+	Js.publicar(j, p1)
+	ver("la expedición se pide", (pedir("expedicion")) and not (pedir("expedicion")))
+	M.avanzar(3)
+	ver("sale en un bioma alcanzable", ws:GetAttribute("Evento") == "expedicion" and Ev.expedicion == 1, tostring(ws:GetAttribute("Evento")))
+	Ev.terminar()
+
+	-- mimos
+	pedir("volver")
+	p1.colocados = { ["1"] = "Perro" }
+	d0 = p1.dinero
+	ver("acariciar da un poco de dinero", (pedir("mimar", "1")) and p1.dinero > d0 and not (pedir("mimar", "1")) and not (pedir("mimar", "20")))
+	-- se deja la partida como estaba para el resto de pruebas
+	p1.titulo, p1.rebirths = "Cuidador", 1
+	raiz.CFrame = CF.new(0, 4, 0)
+end
+
 -- ---- cliente
 M.servidor = false
 M.soldar = process.args[2] ~= nil
@@ -509,6 +970,171 @@ cam.CFrame = CF.new(150, 10, 60)
 M.avanzar(1)
 local alta = #ws.SuperficieLocal:GetChildren()
 ver("genera studs y hierba cerca", alta > 40, #ws.SuperficieLocal:GetChildren())
+-- ninguna pieza del HUD se pisa con otra, ni sale de la pantalla, en móviles, tabletas y PC
+do
+	local U2 = roblox.UDim2
+	M.servidor = false
+	ws:SetAttribute("Evento", "expedicion")
+	ws:SetAttribute("EventoObjetivo", "Atrapen animales de Dimensión Secreta")
+	ws:SetAttribute("EventoN", 5)
+	ws:SetAttribute("EventoMeta", 14)
+	ws:SetAttribute("EventoFin", 1000 + M.reloj + 900)
+	ws:SetAttribute("Estampida", 3)
+	j:SetAttribute("Reto", 5)
+	j:SetAttribute("RetoFin", 1000 + M.reloj + 900)
+	-- rectángulo en píxeles de un grupo anclado con su UIScale
+	local function rect(f, W, H)
+		local e = f.UIScale.Scale
+		local w, h = f.Size.X.Offset * e, f.Size.Y.Offset * e
+		local x = f.Position.X.Scale * W + f.Position.X.Offset - f.AnchorPoint.X * w
+		local y = f.Position.Y.Scale * H + f.Position.Y.Offset - f.AnchorPoint.Y * h
+		return x, y, w, h, e
+	end
+	local function hijo(f, h, W, H)
+		local x, y, _, _, e = rect(f, W, H)
+		return { n = f.Name .. "." .. h.Name, x + h.Position.X.Offset * e + h.Position.X.Scale * f.Size.X.Offset * e, y + h.Position.Y.Offset * e, (h.Size.X.Offset + h.Size.X.Scale * f.Size.X.Offset) * e, (h.Size.Y.Offset + h.Size.Y.Scale * f.Size.Y.Offset) * e }
+	end
+	for _, t in { { 667, 375 }, { 740, 360 }, { 844, 390 }, { 932, 430 }, { 1024, 768 }, { 1180, 820 }, { 1366, 1024 }, { 1280, 720 }, { 1920, 1080 } } do
+		local W, H = t[1], t[2]
+		gui.AbsoluteSize = roblox.Vector2.new(W, H)
+		ws.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):disparar()
+		M.avanzar(0.2)
+		local l = {}
+		for _, n in { "Arriba", "Menu", "Derecha", "Abajo", "Potencia" } do
+			for _, h in gui.HUD[n]:GetChildren() do
+				if h:IsA("GuiObject") and h.Visible then
+					table.insert(l, hijo(gui.HUD[n], h, W, H))
+				end
+			end
+		end
+		local av = { rect(gui.HUD.Avisos, W, H) }
+		table.insert(l, { n = "Avisos", av[1], av[2], av[3], 80 * av[5] }) -- dos avisos a la vez
+		local fallos = {}
+		for a = 1, #l do
+			local p = l[a]
+			if p[1] < -1 or p[2] < -1 or p[1] + p[3] > W + 1 or p[2] + p[4] > H + 1 then
+				table.insert(fallos, p.n .. " fuera")
+			end
+			for b = a + 1, #l do
+				local q = l[b]
+				if p[1] < q[1] + q[3] - 1 and q[1] < p[1] + p[3] - 1 and p[2] < q[2] + q[4] - 1 and q[2] < p[2] + p[4] - 1 then
+					table.insert(fallos, p.n .. "/" .. q.n)
+				end
+			end
+		end
+		-- mandos táctiles de Roblox: palanca abajo a la izquierda y botón de salto abajo a la derecha
+		if H < 520 then
+			for _, p in l do
+				if p[2] + p[4] > H - 95 and p[1] + p[3] > W - 100 then
+					table.insert(fallos, p.n .. " tapa el salto")
+				elseif p[2] + p[4] > H - 140 and p[1] < 150 then
+					table.insert(fallos, p.n .. " tapa la palanca")
+				end
+			end
+		end
+		ver("HUD sin solapes en " .. W .. "x" .. H, #fallos == 0, table.concat(fallos, "; ", 1, math.min(6, #fallos)))
+		local grande = {}
+		for _, f in gui:GetChildren() do
+			if f:FindFirstChild("Cabecera") then
+				local x, y, w, h = rect(f, W, H)
+				if x < 0 or y < 0 or x + w > W or y + h > H then
+					table.insert(grande, f.Name)
+				end
+			end
+		end
+		ver("todos los paneles caben en " .. W .. "x" .. H, #grande == 0, table.concat(grande, " "))
+	end
+	local _ = U2
+	for _, a in { "Evento", "EventoObjetivo", "EventoN", "Estampida" } do
+		ws:SetAttribute(a, nil)
+	end
+	j:SetAttribute("Reto", nil)
+	gui.AbsoluteSize = PANTALLA
+	ws.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):disparar()
+	M.avanzar(0.2)
+end
+-- ningún botón está de adorno: cada panel se abre, y todos sus botones tienen algo conectado
+do
+	local mudos, total = {}, 0
+	for _, n in { "Animales", "Indice", "Tienda", "Renacer", "Ajustes", "Misiones", "Logros", "Ranking", "Base", "Estilo", "Retos" } do
+		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
+		ver("abre " .. n, gui[n].Visible)
+		for _, d in gui:GetDescendants() do
+			if d.ClassName == "TextButton" and d.Name ~= "Fondo" then
+				total += 1
+				if #d.Activated.l == 0 then
+					table.insert(mudos, n .. ":" .. d.Name)
+				end
+			end
+		end
+		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
+	end
+	ver("ningún botón sin función", #mudos == 0 and total > 100, table.concat(mudos, " ", 1, math.min(5, #mudos)))
+end
+-- ciclo de día y noche: continuo y con las dos fases
+do
+	local W
+	for _, m in game:GetService("StarterPlayer").StarterPlayerScripts.Client:GetChildren() do
+		if m.Name == "WorldController" then
+			W = M.modulo(m)
+		end
+	end
+	local salto, dia, noche = 0, 0, 0
+	local h0, n0 = W.ciclo(0)
+	for t = 1, 1440 do
+		local h, n = W.ciclo(t)
+		salto = math.max(salto, math.abs((h - h0 + 12) % 24 - 12), math.abs(n - n0) * 2)
+		h0, n0 = h, n
+		dia += if n < 0.1 then 1 else 0
+		noche += if n > 0.9 then 1 else 0
+	end
+	ver("el día y la noche cambian sin saltos", salto < 0.12 and dia > 700 and noche > 300, salto .. " " .. dia .. " " .. noche)
+end
+-- plataforma móvil: lleva encima al jugador
+do
+	local movil = nil
+	for _, d in ws.Mundo.Exploracion:GetDescendants() do
+		if d.Name == "PlataformaMovil" and d:GetAttribute("De").Y == d:GetAttribute("A").Y then
+			movil = d
+		end
+	end
+	M.avanzar(1)
+	raiz.CFrame = CF.new(movil.CFrame.Position + V3.new(1, 3.6, 0))
+	M.rayo = function()
+		return { Instance = movil, Position = movil.CFrame.Position, Distance = 3 }
+	end
+	local ini = raiz.CFrame.Position
+	M.avanzar(2)
+	M.rayo = nil
+	local d = raiz.CFrame.Position - movil.CFrame.Position
+	ver("la plataforma lleva al jugador", (raiz.CFrame.Position - ini).Magnitude > 5 and math.abs(d.X - 1) < 0.2 and math.abs(d.Z) < 0.2, tostring(d))
+end
+-- salto corto y pantalla de carga
+do
+	M.rayo = function()
+		return { Instance = ws.Mundo.TorreCarrera.Salida, Position = V3.new(), Distance = 3 }
+	end
+	M.avanzar(0.2)
+	ver("la placa de parkour da salto corto", hum.JumpPower < 70 and hum.JumpPower > 60, hum.JumpPower)
+	M.rayo = nil
+	M.avanzar(0.2)
+	ver("fuera vuelve el salto normal", hum.JumpPower > 80, hum.JumpPower)
+	j:SetAttribute("Cargado", nil)
+	local co = M.task.spawn(function()
+		M.ejecutar(game:GetService("ReplicatedFirst").Carga)
+	end)
+	M.avanzar(1)
+	ver("la pantalla de carga aparece", pg:FindFirstChild("Carga") ~= nil)
+	j:SetAttribute("Cargado", true)
+	M.avanzar(4)
+	ver("y se quita al terminar", pg:FindFirstChild("Carga") == nil and coroutine.status(co) == "dead")
+	j:SetAttribute("Cargado", nil)
+	M.task.spawn(function()
+		M.ejecutar(game:GetService("ReplicatedFirst").Carga)
+	end)
+	M.avanzar(22)
+	ver("nunca se queda atascada", pg:FindFirstChild("Carga") == nil)
+end
 -- alturas: el salto calculado llega a cada bioma y nunca pide más de 1000
 local cargar = require("./cargador")
 local Config, Eco, HM = cargar("src/shared/Config.luau"), cargar("src/shared/Economy.luau"), cargar("src/shared/HeightMap.luau")
@@ -672,9 +1298,14 @@ if salida then
 	j:SetAttribute("Record", 17400)
 	raiz.CFrame = CF.new(0, 1150, 0)
 	local est = { salto = 43, espacios = 12, nivelBase = 2, rebirths = 1, mochila = moch, colocados = col2, indice = ind, ajustes = { sonido = true, efectos = true, camara = false, cine = true }, capturas = 90, multiplicador = 1.8,
+		fichas = {}, tesoros = { ["1_1"] = true, ["1_2"] = true, ["2_3"] = true, ["3_1"] = true, ["3_2"] = true, ["3_3"] = true, ["3_4"] = true, ["3_5"] = true }, cofres = {}, zonas = { zona3 = true }, vistos = 5, perfectos = 12, album = false,
+		muebles = { { id = "losa", x = 20, z = -36, r = 0 }, { id = "arbol", x = 36, z = 10, r = 0 } }, catalogo = { banco = true, arbol = true, farol = true }, likes = 6, dados = { dia = 0, a = {}, recibidos = 0 }, torre = 52.3, medallas = { Plata = true, Bronce = true }, retos = { b1 = true },
 		favoritos = { Fenix = true, ["Perro#Galaxy"] = true }, reservas = { ["Tigre#Golden"] = true }, cosmeticos = { ["estela:fuego"] = true }, puesto = { estela = "fuego", aterrizaje = "onda", skin = "nivel" }, mascota = "Gato", calidad = "auto", eventos = 1,
 		estrellas = 86, mutantes = 6, fusiones = 4, completadas = 7, tutorial = 4, record = 17400, logros = { cap1 = true, alt1 = true }, titulos = { Tocanubes = true, ["Rey de la Jungla"] = true, Cuidador = true }, titulo = "Tocanubes", biomas = {}, decor = { flores = true, faroles = false, fuente = true },
 		misiones = { dia = 1, lista = { { id = "capturar", meta = 25, n = 25, reclamada = false }, { id = "subir", meta = 20000, n = 8450, reclamada = false }, { id = "fusion", meta = 2, n = 2, reclamada = true } } } }
+	for id in ind do
+		est.fichas[id] = { n = #id * 3, f = if #id % 3 == 0 then 0 else 1798000000 - #id * 90000, m = if #id % 2 == 0 then { Golden = true } else {} }
+	end
 	remotos.Estado.OnClientEvent:disparar(est)
 	ws:SetAttribute("Clima", "estrellas")
 	ws:SetAttribute("ClimaFin", 1000 + M.reloj + 73)
@@ -685,7 +1316,7 @@ if salida then
 	M.avanzar(0.3)
 	remotos.Aviso.OnClientEvent:disparar("¡Apareció Quimera Suprema (Divine) en Dimensión Secreta!", "raro")
 	foto("hud")
-	for _, n in { "Animales", "Indice", "Tienda", "Renacer", "Ajustes", "Misiones", "Logros", "Ranking", "Base", "Estilo" } do
+	for _, n in { "Animales", "Indice", "Tienda", "Renacer", "Ajustes", "Misiones", "Logros", "Ranking", "Base", "Estilo", "Retos" } do
 		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
 		foto(n)
 		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
@@ -723,6 +1354,29 @@ if salida then
 		foto("estilo_" .. string.sub(x, 1, 1))
 	end
 	tecla("Estilo")
+	tecla("Retos")
+	pulsar("Tesoros", gui.Retos)
+	foto("tesoros")
+	tecla("Retos")
+	tecla("Base")
+	pulsar("Visitar", gui.Base)
+	foto("visitar")
+	M.acciones.Cerrar(nil, roblox.Enum.UserInputState.Begin)
+	j:SetAttribute("Base", 1)
+	raiz.CFrame = ws.Mundo.Base1.PrimaryPart.CFrame * CF.new(0, 3, -30)
+	tecla("Base")
+	pulsar("Construir", gui.Base)
+	pulsar("Árboles", gui.Construccion)
+	M.avanzar(0.2)
+	foto("construir")
+	ver("modo construcción con fantasma", ws:FindFirstChild("Fantasma") ~= nil and not gui.HUD.Visible)
+	M.acciones.Construir(nil, roblox.Enum.UserInputState.Begin, { KeyCode = roblox.Enum.KeyCode.ButtonB })
+	ver("salir de construir lo limpia todo", ws:FindFirstChild("Fantasma") == nil and gui:FindFirstChild("Construccion") == nil and gui.HUD.Visible)
+	raiz.CFrame = CF.new(0, 1150, 0)
+	j:SetAttribute("Reto", 5)
+	j:SetAttribute("RetoN", 2)
+	j:SetAttribute("RetoFin", 1000 + M.reloj + 41)
+	ws:SetAttribute("EventoObjetivo", "Atrapa animales en la oscuridad")
 	ws:SetAttribute("EventoN", 5)
 	ws:SetAttribute("EventoMeta", 14)
 	ws:SetAttribute("EventoFin", 1000 + M.reloj + 80)
@@ -805,6 +1459,91 @@ if salida then
 		end
 		ver(id .. ": el cliente lo dibuja y luego lo limpia", dibujados > 0 and quedan == 0, dibujados .. "/" .. quedan)
 	end
+	-- lugares nuevos para mirarlos a ojo
+	local function escena(nombre, ojo, mira)
+		cam.CFrame = CF.new(ojo)
+		raiz.CFrame = CF.new(ojo)
+		M.avanzar(2.5)
+		ps = {}
+		sacar(ws.Mundo)
+		for _, n in { "ExploracionLocal", "Ambiente", "AnimalesLocales", "Utileria", "SuperficieLocal" } do
+			if ws:FindFirstChild(n) then
+				sacar(ws[n])
+			end
+		end
+		fs.writeFile(salida .. "/lug_" .. nombre .. ".json", serde.encode("json", { p = ps, o = { ojo.X, ojo.Y, ojo.Z }, m = { mira.X, mira.Y, mira.Z } }))
+	end
+	local k = Ex.parkours[1]
+	local dir = (k.placas[7] - k.placas[1]).Unit
+	local lado = V3.new(-dir.Z, 0, dir.X)
+	escena("parkour", k.placas[4] + lado * 55 + V3.new(0, 14, 0), k.placas[4])
+	local cv = nil
+	for _, d in ws.Mundo.Exploracion.Tramo2:GetChildren() do
+		if d.Name == "Cueva" then
+			cv = d
+		end
+	end
+	local t1 = nil
+	for _, t in Ex.tesoros do
+		if t.id == "2_1" then
+			t1 = t.pos
+		end
+	end
+	local sec = ws.Mundo.Exploracion.Tramo2.CaminoSecreto:GetChildren()[2].CFrame.Position
+	escena("cueva", sec + V3.new(0, 9, 0), t1)
+	escena("torre", Ch.salida * 0.72 + V3.new(0, 62, 0), Ch.salida * 1.05 + V3.new(0, 62, 0))
+	escena("subida", V3.new(0, 26, -150), V3.new(20, 170, 30))
+	-- catálogo de muebles y animales en plena conducta
+	local Cl = {}
+	for _, m in game:GetService("StarterPlayer").StarterPlayerScripts.Client:GetChildren() do
+		if m.Name == "BuildController" or m.Name == "Utileria" or m.Name == "Calidad" then
+			Cl[m.Name] = M.modulo(m)
+		end
+	end
+	local RSh = game:GetService("ReplicatedStorage").Shared
+	local Mu, Con = M.modulo(RSh.Muebles), M.modulo(RSh.Conducta)
+	local mu = I.new("Folder")
+	mu.Parent = ws
+	for i, m in Mu.lista do
+		local d = Cl.BuildController.modelo(m.id)
+		local o = CF.new(((i - 1) % 8 - 3.5) * 10, 0, math.floor((i - 1) / 8) * 11)
+		for _, p in d:GetChildren() do
+			p.CFrame = o * p.CFrame
+		end
+		d.Parent = mu
+	end
+	ps = {}
+	sacar(mu)
+	fs.writeFile(salida .. "/v_muebles.json", serde.encode("json", ps))
+	local vi = I.new("Folder")
+	vi.Parent = ws
+	Cl.Utileria.efectos = true
+	Cl.Calidad.poner("alta")
+	for _, x in ws:GetChildren() do
+		if x.Name == "Utileria" then
+			x:ClearAllChildren()
+		end
+	end
+	local antes = {}
+	for i, x in { { "Conejo", 0.75 }, { "Perro", 0.4 }, { "Gato", 0.6 }, { "Aguila", 0.5 }, { "Foca", 0.5 }, { "Mono", 0.5 }, { "Escorpion", 0.5 }, { "DragonLava", 0.5 }, { "Alien", 0.5 }, { "Esfinge", 0.5 }, { "Golem", 0.5 }, { "Serafin", 0.5 } } do
+		local v = B.crear(x[1], 1)
+		local q = Con.pose(x[1], x[2], v.altura)
+		local pos = V3.new(((i - 1) % 6 - 2.5) * 16, q.y, math.floor((i - 1) / 6) * 20)
+		v.cabeza, v.alas, v.dormido = q.cabeza, q.alas, q.dormido
+		v.origen = CF.new(pos) * CF.Angles(0, 0.3, 0) * CF.new(0, v.altura / 2, 0) * CF.Angles(q.cabeceo, 0, q.ladeo) * CF.new(0, -v.altura / 2, 0)
+		v.modelo.Parent = vi
+		local d = { vivo = v, giro = 0.3, suelo = 0 }
+		Cl.Utileria.poner(d, x[1], pos, v.altura, x[2], 3.33)
+		table.insert(antes, d)
+		local pp, cc = {}, {}
+		B.animar(v, 3.2, pp, cc)
+		B.parpadear(v, 1.5)
+		ws:BulkMoveTo(pp, cc, nil)
+	end
+	ps = {}
+	sacar(vi)
+	sacar(ws.Utileria)
+	fs.writeFile(salida .. "/v_vida.json", serde.encode("json", ps))
 	est.tutorial = 0
 	est.salto = 0
 	remotos.Estado.OnClientEvent:disparar(est)

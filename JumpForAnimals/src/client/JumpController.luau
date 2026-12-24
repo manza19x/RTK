@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local CollectionService = game:GetService("CollectionService")
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
 local HeightMap = require(RS.Shared.HeightMap)
@@ -18,6 +19,8 @@ Jump.destino = 0 -- 0 = lo más alto posible; 1..8 = parar en ese bioma
 Jump.ajustes = { efectos = true, camara = true }
 Jump.altura = 0 -- altura del marcador, para la interfaz
 Jump.alRecord = function(_altura: number) end
+Jump.corto = false -- salto corto a petición, para explorar
+Jump.enCorto = false -- true si la placa que pisas obliga a saltar corto
 
 local PIES = 3
 -- Fuerza de salto necesaria. Función pura: se prueba fuera de Studio.
@@ -28,6 +31,40 @@ function Jump.fuerza(pies: number, techo: number, destino: number, gravedad: num
 	end
 	local h = math.max(Config.Salto.saltoMinimo, meta - pies)
 	return math.min(1000, math.sqrt(2 * gravedad * h))
+end
+
+-- Postura en el aire: brazos y piernas abiertos en caída libre, cuerpo estirado al subir.
+-- Se suma a la animación normal girando las articulaciones; vale para R15 y R6.
+local JUNTAS: { [string]: { number } } = { -- { caída en Z, caída en X, subida en X }
+	RightShoulder = { 1.5, 0.3, 2.9 }, LeftShoulder = { -1.5, 0.3, 2.9 }, RightHip = { 0.45, -0.35, -0.15 }, LeftHip = { -0.45, -0.35, -0.15 },
+	["Right Shoulder"] = { 0.3, 0, 0 }, ["Left Shoulder"] = { -0.3, 0, 0 },
+}
+local juntas: { [Model]: { { j: any, d: { number } } } } = {}
+function Jump.postura(vy: number): (number, number)
+	return math.clamp((-vy - 45) / 90, 0, 1), math.clamp((vy - 90) / 200, 0, 1)
+end
+local function posar(c: Model, vy: number, t: number)
+	local cae, sube = Jump.postura(vy)
+	if cae == 0 and sube == 0 then
+		return
+	end
+	local l = juntas[c]
+	if not l then
+		l = {}
+		for _, d in c:GetDescendants() do
+			if JUNTAS[d.Name] and (d:IsA("Motor6D") or d.ClassName == "AnimationConstraint") then
+				table.insert(l, { j = d, d = JUNTAS[d.Name] })
+			end
+		end
+		juntas[c] = l
+		c.Destroying:Connect(function()
+			juntas[c] = nil
+		end)
+	end
+	for i, x in l do
+		local temblor = math.sin(t * 17 + i * 1.9) * 0.1 * cae
+		x.j.Transform = x.j.Transform:Lerp(CFrame.Angles(x.d[2] * cae + x.d[3] * sube, 0, x.d[1] * cae + temblor), math.max(cae, sube) * 0.85)
+	end
 end
 
 local partesCuerpo: { BasePart } = {}
@@ -161,6 +198,73 @@ local function velocidad(v: number, t: number)
 	end
 end
 
+-- Capa de nubes bajo cada bioma: se ve al acercarte y se rompe al atravesarla.
+local capa: { m: Model, y: number, t: number? }? = nil
+local function nubes(raiz: BasePart, vy: number, t: number)
+	local cp = capa
+	if cp and cp.t then
+		if t - cp.t > 0.9 then
+			cp.m:Destroy()
+			capa = nil
+		end
+		return
+	end
+	if not Jump.ajustes.efectos or Calidad.nivel == "baja" then
+		return
+	end
+	local y = raiz.Position.Y
+	if cp then
+		if y > cp.y - 2 then -- la atraviesa: los trozos salen despedidos
+			cp.t = t
+			Sonidos.tocar("salto", 1.7)
+			for i, p in cp.m:GetChildren() do
+				local a = i / 9 * math.pi * 2
+				TweenService:Create(p, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CFrame.new(raiz.Position + Vector3.new(math.sin(a) * 34, 6 + i % 3 * 6, math.cos(a) * 34)), Transparency = 1 }):Play()
+			end
+		elseif vy < 10 then
+			cp.m:Destroy()
+			capa = nil
+		else -- la capa acompaña tus movimientos laterales para que siempre la cruces
+			cp.m:PivotTo(CFrame.new(raiz.Position.X, cp.y, raiz.Position.Z))
+		end
+		return
+	end
+	if vy < 130 then
+		return
+	end
+	for b = 2, 8 do
+		local alto = Config.Biomas[b].y - Config.Biomas[b].radio * 0.95
+		if alto > y + 15 and alto < y + 110 then
+			local m = Instance.new("Model")
+			for i = 1, 9 do
+				local a = i / 9 * math.pi * 2
+				local p = Instance.new("Part")
+				p.Size = Vector3.new(13 + i % 3 * 3, 5 + i % 2 * 2, 13)
+				p.Color = Config.Biomas[b].cielo:Lerp(Color3.new(1, 1, 1), 0.75)
+				p.Material = Enum.Material.Plastic
+				p.Transparency = 0.35
+				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+				p.CFrame = CFrame.new(raiz.Position.X + math.sin(a) * 9, alto, raiz.Position.Z + math.cos(a) * 9) * CFrame.Angles(0, i, 0)
+				p.Parent = m
+			end
+			m.Parent = workspace
+			capa = { m = m, y = alto, t = nil }
+			return
+		end
+	end
+end
+
+-- ¿Hay una diana justo donde vas a caer?
+function Jump.enDiana(pos: Vector3): boolean
+	for _, d in CollectionService:GetTagged("Diana") do
+		local q = pos - d.Position
+		if math.abs(q.Y) < 3 and Vector3.new(q.X, 0, q.Z).Magnitude < Config.Exploracion.perfectoRadio then
+			return true
+		end
+	end
+	return false
+end
+
 local function preparar(c: Model)
 	local hum = c:WaitForChild("Humanoid") :: Humanoid
 	local raiz = c:WaitForChild("HumanoidRootPart") :: BasePart
@@ -213,7 +317,7 @@ local function preparar(c: Model)
 	local rayo = RaycastParams.new()
 	rayo.FilterDescendantsInstances = { c }
 
-	local caida, sacudida = 0, 0
+	local caida, sacudida, mirada = 0, 0, 0
 	local recordAntes, subiendo = 0, false
 	hum.StateChanged:Connect(function(_, nuevo)
 		if nuevo == Enum.HumanoidStateType.Jumping then
@@ -240,15 +344,19 @@ local function preparar(c: Model)
 		end
 	end)
 
+	local corto = false
 	local paso, dibujo
 	paso = RunService.Stepped:Connect(function()
 		local vel = raiz.AssemblyLinearVelocity
 		local enSuelo = hum.FloorMaterial ~= Enum.Material.Air
 		if enSuelo then
 			local techo = jugador:GetAttribute("Techo")
-			hum.JumpPower = Jump.fuerza(raiz.Position.Y - PIES, if type(techo) == "number" then techo else 30, Jump.destino, workspace.Gravity)
+			local g = workspace:Raycast(raiz.Position, Vector3.new(0, -5, 0), rayo)
+			Jump.enCorto = g ~= nil and g.Instance:GetAttribute("Corto") == true
+			corto = Jump.corto or Jump.enCorto
+			hum.JumpPower = if corto then math.sqrt(2 * workspace.Gravity * Config.Salto.corto) else Jump.fuerza(raiz.Position.Y - PIES, if type(techo) == "number" then techo else 30, Jump.destino, workspace.Gravity)
 		end
-		hum.WalkSpeed = if enSuelo then 28 else 52 -- más control en el aire para apuntar a las islas
+		hum.WalkSpeed = if enSuelo or corto then 28 else 52 -- más control en el aire para apuntar a las islas
 		if vel.Y > 14 then
 			ponerGrupo("Subiendo")
 		elseif grupo == "Subiendo" and not dentroDeIsla(raiz) then
@@ -288,12 +396,21 @@ local function preparar(c: Model)
 		cam.FieldOfView += ((if Jump.ajustes.camara then 70 + math.min(30, v / 24) else 70) - cam.FieldOfView) * math.min(1, dt * 4)
 		sacudida = math.max(0, sacudida - dt * 2.6)
 		local t = os.clock()
-		hum.CameraOffset = if Jump.ajustes.camara and sacudida > 0 then Vector3.new(math.sin(t * 61), math.sin(t * 73), 0) * sacudida * 0.6 else Vector3.zero
+		-- la cámara se adelanta: mira hacia arriba al subir y hacia abajo al caer
+		local vy = raiz.AssemblyLinearVelocity.Y
+		mirada += ((if Jump.ajustes.camara then math.clamp(vy / 70, -3.2, 4.5) else 0) - mirada) * math.min(1, dt * 3)
+		hum.CameraOffset = Vector3.new(0, mirada, 0) + (if Jump.ajustes.camara and sacudida > 0 then Vector3.new(math.sin(t * 61), math.sin(t * 73), 0) * sacudida * 0.6 else Vector3.zero)
+		nubes(raiz, vy, t)
 		local g = if hum.FloorMaterial == Enum.Material.Air then workspace:Raycast(raiz.Position, Vector3.new(0, -700, 0), rayo) else nil
 		if g and g.Distance > 14 then
 			marca.CFrame = CFrame.new(g.Position + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-			marca.Color = brillo
-			marca.Transparency = 0.35
+			-- se cierra al acercarte al suelo y se pone dorada si vas a hacer un aterrizaje perfecto
+			local diana = Jump.enDiana(g.Position)
+			local k = math.clamp(g.Distance / 160, 0, 1)
+			local r = 6 + k * 8 + (if diana then math.sin(t * 14) * 0.8 else 0)
+			marca.Size = Vector3.new(0.3, r, r)
+			marca.Color = if diana then Color3.fromHex("ffd23f") else brillo
+			marca.Transparency = if diana then 0.15 else 0.4
 		else
 			marca.Transparency = 1
 		end
@@ -306,6 +423,15 @@ local function preparar(c: Model)
 end
 
 function Jump.iniciar()
+	RunService.Stepped:Connect(function()
+		local t = os.clock()
+		for _, j in Players:GetPlayers() do
+			local r = j.Character and j.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if r and j.Character then
+				posar(j.Character, r.AssemblyLinearVelocity.Y, t)
+			end
+		end
+	end)
 	jugador.CharacterAdded:Connect(preparar)
 	if jugador.Character then
 		preparar(jugador.Character)

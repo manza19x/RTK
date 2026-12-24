@@ -9,7 +9,11 @@ local DataService = require(script.Parent.DataService)
 local BaseService = require(script.Parent.BaseService)
 local JumpService = {}
 JumpService.alSubir = function(_jugador: Player, _studs: number) end
+JumpService.permitido = function(_pos: Vector3): boolean
+	return false
+end -- sitios a los que se sube escalando (parkour, plataformas, torre)
 local alturas: { [Player]: number } = {}
+local permiso: { [Player]: number } = {}
 
 local avisos: { [Player]: number } = {}
 local ultimaBajada: { [Player]: number } = {}
@@ -39,7 +43,17 @@ function JumpService.revisar(jugador: Player): boolean
 		BaseService.llevar(jugador)
 		return true
 	end
-	if y > JumpService.techo(p) + 25 then
+	local techo = JumpService.techo(p)
+	if y > techo and JumpService.permitido(raiz.Position) then
+		permiso[jugador] = os.clock()
+	end
+	-- después de escalar hay unos segundos para bajar planeando
+	local escala = os.clock() - (permiso[jugador] or -1e9) < 6
+	if escala then
+		avisos[jugador] = 0
+		return false
+	end
+	if y > techo + 25 then
 		avisos[jugador] = (avisos[jugador] or 0) + 1
 		if avisos[jugador] >= 3 and os.clock() - (ultimaBajada[jugador] or 0) > 20 then
 			avisos[jugador] = 0
@@ -63,7 +77,7 @@ function JumpService.revisar(jugador: Player): boolean
 end
 
 function JumpService.olvidar(jugador: Player)
-	avisos[jugador], ultimaBajada[jugador], alturas[jugador] = nil, nil, nil
+	avisos[jugador], ultimaBajada[jugador], alturas[jugador], permiso[jugador] = nil, nil, nil, nil
 end
 
 function JumpService.iniciar()

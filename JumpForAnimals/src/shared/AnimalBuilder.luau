@@ -10,6 +10,7 @@ export type Vivo = {
 	modelo: Model, id: string, altura: number, ancho: number,
 	raices: { BasePart }, nombres: { string }, pivotes: { Vector3 }, origen: CFrame, desfase: number,
 	ojos: { BasePart }, iris: { BasePart }, cerrado: boolean, piel: { BasePart }, mutacion: string?, tono: number,
+	cabeza: number, alas: number, dormido: boolean, visto: number, -- los ajusta la conducta de cada especie
 	andando: number, atento: number, -- 0..1, los ajusta quien lo anima
 }
 
@@ -121,7 +122,7 @@ function Builder.crear(clave: string, escala: number, quieto: boolean?, simple: 
 	local modelo = Instance.new("Model")
 	modelo.Name = id
 	local v: Vivo = { modelo = modelo, id = clave, altura = d.tam.Y * escala, ancho = d.tam.X * escala, raices = {}, nombres = {}, pivotes = {}, origen = CFrame.new(), desfase = math.random() * 10,
-		ojos = {}, iris = {}, cerrado = false, piel = {}, mutacion = mut and mut.id or nil, tono = 0, andando = 0, atento = 0 }
+		ojos = {}, iris = {}, cerrado = false, piel = {}, mutacion = mut and mut.id or nil, tono = 0, cabeza = 0, alas = 0, dormido = false, visto = 1, andando = 0, atento = 0 }
 	for _, g in d.grupos do
 		if (quieto or simple) and (g.nombre == "Aura" or (simple and g.nombre == "Halo")) then
 			continue
@@ -327,6 +328,11 @@ function Builder.animar(v: Vivo, t: number, partes: { BasePart }, cfs: { CFrame 
 				y += sin(t * 7) * 0.2 * v.andando
 			end
 		end
+		if v.cabeza ~= 0 and string.sub(n, 1, 4) == "Head" then
+			x += v.cabeza
+		elseif v.alas > 0.01 and string.sub(n, 1, 4) == "Wing" then -- aletea fuerte
+			z += sin(t * 11 + v.desfase) * 0.75 * v.alas * (if string.sub(n, -1) == "L" then 1 else -1)
+		end
 		if v.atento > 0.01 and string.sub(n, 1, 4) == "Head" then
 			-- mira al jugador: levanta la cabeza y la ladea con curiosidad
 			x += 0.16 * v.atento
@@ -346,7 +352,7 @@ end
 
 -- Parpadeo: cada animal a su ritmo. Solo toca las piezas cuando cambia de estado.
 function Builder.parpadear(v: Vivo, t: number)
-	local c = (t + v.desfase * 3) % (3 + v.desfase * 0.25) < 0.13
+	local c = v.dormido or (t + v.desfase * 3) % (3 + v.desfase * 0.25) < 0.13
 	if c == v.cerrado then
 		return
 	end
@@ -360,6 +366,20 @@ function Builder.parpadear(v: Vivo, t: number)
 			p.Color = Color3.fromHex("2a2230")
 		else
 			p.Color = (p:GetAttribute("Color") or p.Color) :: Color3
+		end
+	end
+end
+
+-- Camuflaje: 1 = normal, 0 = invisible. Solo toca las piezas cuando cambia de verdad.
+function Builder.ocultar(v: Vivo, visible: number)
+	local q = math.floor(visible * 10 + 0.5) / 10
+	if q == v.visto then
+		return
+	end
+	v.visto = q
+	for _, p in v.piel do
+		if p.Name ~= "Ojo" and p.Name ~= "Iris" and p.Name ~= "Destello" then
+			p.Transparency = 1 - q
 		end
 	end
 end

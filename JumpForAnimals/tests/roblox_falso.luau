@@ -125,8 +125,9 @@ eventos("RemoteEvent", { "OnClientEvent", "OnServerEvent" })
 prop("RemoteFunction", "OnServerInvoke", nil)
 game.JobId = ""
 game:GetService("UserInputService").GamepadEnabled = false
-eventos("UserInputService", { "InputBegan" })
+eventos("UserInputService", { "InputBegan", "InputChanged" })
 game:GetService("UserInputService").TouchEnabled = false
+game:GetService("ContentProvider").RequestQueueSize = 0
 -- lune no enlaza Position con CFrame: las lecturas de X.Position pasan por aquí
 local function posicion(o)
 	if typeof(o) == "Instance" and o:IsA("BasePart") then
@@ -244,6 +245,13 @@ met("ContextActionService", "BindAction", function(_, n, f)
 	M.acciones = M.acciones or {}
 	M.acciones[n] = f
 end)
+met("ContextActionService", "UnbindAction", function(_, n)
+	M.acciones[n] = nil
+end)
+met("Camera", "ScreenPointToRay", function(c)
+	return { Origin = c.CFrame.Position, Direction = c.CFrame.LookVector }
+end)
+met("ReplicatedFirst", "RemoveDefaultLoadingScreen", function() end)
 met("UserInputService", "GetLastInputType", function()
 	return roblox.Enum.UserInputType.Keyboard
 end)
@@ -251,14 +259,24 @@ met("Sound", "Play", function() end)
 met("ParticleEmitter", "Emit", function() end)
 met("Debris", "AddItem", function() end)
 met("Players", "GetPlayerFromCharacter", function(_, m)
-	return if M.jugador and M.jugador.Character == m then M.jugador else nil
+	for _, j in game:GetService("Players"):GetChildren() do
+		if j.Character == m then
+			return j
+		end
+	end
+	return nil
 end)
 met("Model", "ScaleTo", function() end)
 met("Players", "GetPlayerByUserId", function(i, id)
-	return if M.jugador and M.jugador.UserId == id then M.jugador else nil
-end)
-met("Workspace", "Raycast", function()
+	for _, j in game:GetService("Players"):GetChildren() do
+		if j.UserId == id then
+			return j
+		end
+	end
 	return nil
+end)
+met("Workspace", "Raycast", function(_, de, dir)
+	return if M.rayo then M.rayo(de, dir) else nil
 end)
 met("Workspace", "GetPartBoundsInBox", function()
 	return {}

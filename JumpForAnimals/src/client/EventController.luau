@@ -46,6 +46,26 @@ local function modelo(nombre: string): Model
 			pieza(m, V(3.8, 1, 1.4), CF(math.sin(a) * 8.6, 0, math.cos(a) * 8.6) * A(0, a, 0), ({ "4dffc3", "5ab8ff", "b66bff" })[i % 3 + 1], true, 0.1)
 		end
 	end
+	if nombre == "Reliquia" then
+		pieza(m, V(3, 1, 3), CF(0, -1.4, 0), "8f5f30")
+		pieza(m, V(1.8, 1.8, 1.8), A(0.6, 0.6, 0), "ffe066", true)
+		pieza(m, V(2.4, 0.5, 2.4), CF(0, -0.6, 0), "ffcf2e")
+	elseif nombre == "Faro" then
+		pieza(m, V(3, 1, 3), CF(0, -1.5, 0), "8fa0c4")
+		pieza(m, V(1.8, 5, 1.8), CF(0, 1.4, 0), "ffffff")
+		pieza(m, V(2, 1, 2), CF(0, 2, 0), "ff4f7d")
+		pieza(m, V(1.6, 1.6, 1.6), CF(0, 4.8, 0), "5d6a86")
+	elseif nombre == "Provision" then
+		pieza(m, V(3, 2.4, 2.6), CF(0, -0.8, 0), "c98f52")
+		pieza(m, V(3.2, 0.5, 2.8), CF(0, 0.6, 0), "ff6a3d")
+		pieza(m, V(1, 1, 1), CF(0.4, 1.3, 0), "ff4d5e")
+	end
+	if nombre == "Reliquia" or nombre == "Faro" or nombre == "Provision" then
+		-- columna de luz para encontrarlo desde lejos
+		local c = pieza(m, V(90, 1.4, 1.4), CF(0, 46, 0) * A(0, 0, math.pi / 2), "ffe9a8", true, 0.6)
+		c.Shape = Enum.PartType.Cylinder
+		m.WorldPivot = CF()
+	end
 	m.Parent = carpeta
 	return m
 end
@@ -63,7 +83,8 @@ local function estallido(pos: Vector3, c: string)
 	end
 end
 
-local COLOR = { Meteorito = "ff7a14", Cristal = "6fefff", Anillo = "4dffc3", Gigante = "ffd23f" }
+local COLUMNA = { Reliquia = true, Faro = true, Provision = true }
+local COLOR = { Meteorito = "ff7a14", Cristal = "6fefff", Anillo = "4dffc3", Gigante = "ffd23f", Reliquia = "ffe066", Faro = "ffcf2e", Provision = "ff6a3d" }
 
 local function repasar()
 	local vistos = {}
@@ -156,6 +177,10 @@ function Eventos.iniciar()
 			elseif o.nombre == "Meteorito" then
 				local k = math.max(0, 1 - e / 1.2)
 				o.m:PivotTo(CF(o.pos + V(70, 150, 30) * k) * A(k * 9, k * 6, 0))
+			elseif COLUMNA[o.nombre] then
+				if e < 0.3 then
+					o.m:PivotTo(CF(o.pos))
+				end
 			else
 				o.m:PivotTo(CF(o.pos + V(0, math.sin(t * 2 + o.pos.X) * 1.2, 0)) * A(if o.nombre == "Anillo" then math.sin(t + o.pos.Z) * 0.25 else 0, t * 1.2, 0))
 			end
