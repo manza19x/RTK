@@ -1,0 +1,10 @@
+Imágenes del episodio. Nombre exacto + .jpg (o .png / .webp):
+  gengis.jpg     retrato de Gengis Kan
+  ogodei.jpg     retrato de Ogodei Kan
+  hulagu.jpg     retrato de Hulagu Kan
+  kublai.jpg     retrato de Kublai Kan
+  samarcanda.jpg ilustración del asedio de Samarcanda (opcional)
+  mohi.jpg       ilustración de la batalla de Mohi (opcional)
+  bagdad.jpg     ilustración del asedio de Bagdad (opcional)
+  arqueros.jpg   arqueros mongoles a caballo (opcional)
+Los retratos se recortan a un cuadrado vertical (380x360): mejor con la cara en el tercio superior.

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mapas · motor</title>
+<style>
+@font-face{font-family:Cinzel;font-weight:400;src:url(../node_modules/@fontsource/cinzel/files/cinzel-latin-400-normal.woff2)}
+@font-face{font-family:Cinzel;font-weight:700;src:url(../node_modules/@fontsource/cinzel/files/cinzel-latin-700-normal.woff2)}
+@font-face{font-family:Cinzel;font-weight:900;src:url(../node_modules/@fontsource/cinzel/files/cinzel-latin-900-normal.woff2)}
+@font-face{font-family:Inter;font-weight:400;src:url(../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:600;src:url(../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2)}
+@font-face{font-family:Inter;font-weight:800;src:url(../node_modules/@fontsource/inter/files/inter-latin-800-normal.woff2)}
+html,body{margin:0;background:#000;overflow:hidden}
+canvas{display:block}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const Q = new URLSearchParams(location.search);
+const s = document.createElement('script'); s.src = '../episodes/' + (Q.get('ep') || 'mongoles') + '.js';
+s.onload = () => { const e = document.createElement('script'); e.src = 'engine.js'; document.body.appendChild(e); };
+document.body.appendChild(s);
+</script>
+</body>
+</html>
