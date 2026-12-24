@@ -129,7 +129,7 @@ const EP = {
     { type: 'battle', s: 's9', at: 0.62, hold: 8, lon: 16.16, lat: 51.21, name: 'Legnica', year: 1241 },
     { type: 'battle', s: 's9', at: 0.66, hold: 7, lon: 20.97, lat: 47.98, name: 'Mohi', year: 1241 },
     { type: 'arrow', s: 's9', at: 0.86, d: 4, hold: 5, pts: [[20, 47], [27, 46.5], [35, 47.5], [44, 47.8]], style: 'route' },
-    { type: 'card', s: 's10', at: 0.14, until: ['s10', 0.45], key: 'hulagu', name: 'Hulagu Kan', sub: 'c. 1217 – 1265', sub2: 'Nieto de Gengis Kan', right: true },
+    { type: 'card', s: 's10', at: 0.14, until: ['s10', 0.45], key: 'hulagu', name: 'Hulagu Kan', sub: 'c. 1217 – 1265', sub2: 'Nieto de Gengis Kan' },
     { type: 'arrow', s: 's10', at: 0.12, d: 3, hold: 6, pts: [[58, 37.2], [54, 36.8], [51.2, 36.5]], color: '#ff8a3d' },
     { type: 'city', s: 's10', at: 0.22, hold: 6, lon: 50.58, lat: 36.44, name: 'Alamut', fall: 0.6 },
     { type: 'arrow', s: 's10', at: 0.3, d: 3, hold: 7, pts: [[50, 35.8], [47.5, 34.4], [45, 33.5]], color: '#ff8a3d' },

@@ -51,6 +51,9 @@ function build() {
     if (s.year !== undefined) { const [a, b] = Array.isArray(s.year) ? s.year : [s.year, s.year]; YRK.push({ t0: at(s.id, 0), t1: at(s.id, 1), a, b }); }
   }
   CAMK.sort((a, b) => a.t - b.t);
+  // las capas de interfaz (tarjetas, cifras, listas, títulos) siempre por encima de flechas y marcadores
+  const UI = { card: 1, stat: 1, list: 1, title: 2, quote: 1 };
+  EP.events.sort((a, b) => (UI[a.type] || 0) - (UI[b.type] || 0));
   // estados vecinos
   for (const p of EP.polities) POL.push({ ...p, parts: mkParts(p.parts), t0: tOf(p.show || 0), t1: p.hide ? tOf(p.hide) : Infinity });
   // imperio protagonista
@@ -328,7 +331,7 @@ async function boot() {
   REL = await (await fetch('../data/relief/relief.json')).json();
   [IMG5, IMG6] = await Promise.all([loadImg('../data/relief/relief_z5.png'), loadImg('../data/relief/relief_z6.png')]);
   try { const r = await fetch('../out/' + EP.id + '/timeline.json'); TL = r.ok ? await r.json() : fallbackTL(); } catch (e) { TL = fallbackTL(); }
-  await Promise.all(['900 64px Cinzel', '700 30px Cinzel', '600 26px Inter', '800 22px Inter', 'italic 600 40px Inter'].map(f => document.fonts.load(f)));
+  await Promise.all(['900 64px Cinzel', '700 30px Cinzel', '400 30px Cinzel', '400 22px Inter', '600 26px Inter', '800 22px Inter', 'italic 600 40px Inter'].map(f => document.fonts.load(f)));
   LAND = pathOf(GEO.land); LAKES = pathOf(GEO.lakes);
   RIVERS = new Path2D(); for (const r of GEO.rivers) { RIVERS.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) RIVERS.lineTo(r[i], r[i + 1]); }
   build();
