@@ -27,7 +27,7 @@ Partió del proyecto de la versión 2 de este repositorio, no de un archivo edit
 Misma clave (`perfil_v1_`). Las partidas de las versiones 1 y 2 cargan enteras y lo nuevo empieza con valores por defecto.
 
 ## Probado
-Simulador propio de Roblox en Lune (`tests/probar.luau`), sobre el `.rbxl` entregado: **427 pruebas bien, 0 mal**. Lo nuevo:
+Simulador propio de Roblox en Lune (`tests/probar.luau`), sobre el `.rbxl` entregado: **427 pruebas bien, 0 mal** (422 si no se le pasa carpeta de salida: cinco van con las escenas de eventos). Lo nuevo:
 - Carga de una partida de la versión 2 y limpieza de datos falsos.
 - Favoritos y reservados protegidos; el total que se enseña es el que se vende.
 - Compra de cosméticos, los de evento no se compran, acompañante solo si es tuyo.
