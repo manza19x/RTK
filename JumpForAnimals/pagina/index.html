@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Animales de Jump for Animals</title>
+<meta name="claude:search" content="Galería 3D de los animales del juego Jump for Animals. Se elige un animal, se gira con el dedo y se ve su animación, rareza, bioma e ingresos. Bandas de color por bioma con tarjetas de criaturas hechas de cubos y studs, como un índice de colección o pokédex.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1c1a2b;--z:#8fbb5c}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:#1c1a2b;color:var(--ink);font:600 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
+#top{background:var(--z);transition:background .4s;position:relative}
+#top>div{max-width:1240px;margin:auto;padding:20px 16px 24px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 28px;align-items:end}
+#top header{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 20px}
+h1{font-size:clamp(26px,4vw,38px)}
+#stage{width:100%;height:min(56vh,520px);display:block;touch-action:pan-y;cursor:grab}
+#info{padding-bottom:20px}
+#info h2{font-size:clamp(34px,5.4vw,52px);margin:10px 0 14px;text-wrap:balance}
+.chip{display:inline-block;border-radius:8px;padding:3px 12px;font-weight:800;font-size:15px;color:#fff;background:var(--r)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 18px}dt{font-weight:600}dd{margin:0;font-weight:800}
+.nav{display:flex;gap:10px}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.nav button{min-height:48px;padding:0 20px;border-radius:12px;background:var(--ink);color:#fff;font-weight:800}
+button:focus-visible{outline:4px solid #fff;outline-offset:2px}
+section{background:var(--c)}
+section>div{max-width:1240px;margin:auto;padding:36px 16px 44px}
+section h2{font-size:36px}section p{margin:4px 0 18px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.card{background:#ffffff73;border-radius:16px;padding:8px 10px 14px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.card[aria-pressed=true]{background:#fff;box-shadow:0 0 0 4px var(--ink)}
+.card canvas{width:100%;aspect-ratio:1;display:block}
+.card h3{font-size:19px}.card .chip{font-size:13px;padding:2px 10px;margin-top:auto}
+footer{color:#fff;max-width:1240px;margin:auto;padding:32px 16px 48px}
+footer .num{font-size:30px}.bar{height:16px;background:#3b3854;border-radius:8px;overflow:hidden;margin:12px 0}.bar i{display:block;height:100%;width:50%;background:#ffd23f}
+@media(max-width:640px){#top>div{grid-template-columns:minmax(0,1fr)}#stage{height:42vh}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#info{padding-bottom:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#top{transition:none}}
+</style></head><body>
+<div id="top"><div>
+<header><h1>Jump for Animals</h1><span>Arrastra para girarlo. Toca otro animal para verlo aquí.</span></header>
+<canvas id="stage" aria-label="Animal en 3D"></canvas>
+<div id="info"><span class="chip" id="rar"></span><h2 id="nom"></h2>
+<dl><dt>Bioma</dt><dd id="bio"></dd><dt>Ingresos</dt><dd id="ing"></dd><dt>Aparece</dt><dd id="pro"></dd></dl>
+<div class="nav"><button id="prev">Anterior</button><button id="next">Siguiente</button></div></div>
+</div></div>
+<main id="zonas"></main>
+<footer><div class="num">32 de 64 animales modelados</div><div class="bar"><i></i></div>
+Faltan Cielo, Volcán, Espacio y la Dimensión Secreta. Los ingresos y las probabilidades son una primera propuesta y se pueden cambiar.</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="animales.js"></script>
+<script>
+{
+const RAR=[["Common","#6b7280",1,"50 %"],["Uncommon","#2e8b3d",1.6,"25 %"],["Rare","#1f6fe0",2.5,"13 %"],["Epic","#8b35d6",4,"7 %"],["Legendary","#b86a00",6.5,"3,2 %"],["Mythic","#d0214f",10,"1,3 %"],["Secret","#1c1a2b",16,"0,4 %"],["Divine","#a8780a",25,"0,1 %"]];
+const BIO=[["Pradera","#8fbb5c","#6f9c40",1,"Desde el suelo"],["Jungla","#6fae7f","#3f7550",30,"A 500 studs"],["Desierto","#d9b878","#b98f48",900,"A 1.500 studs"],["Glaciar","#b0dde6","#7fbccb",27000,"A 5.000 studs"]];
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const lin=c=>new THREE.Color(c).convertSRGBToLinear(),mats={};
+const mat=(c,n)=>mats[c+n]=mats[c+n]||(n?new THREE.MeshBasicMaterial({color:lin(c)}):new THREE.MeshStandardMaterial({color:lin(c),roughness:.55}));
+// cubo con bordes redondeados
+function cube(w,h,d){const g=new THREE.BoxGeometry(1,1,1,3,3,3),p=g.attributes.position,n=g.attributes.normal,H=[w/2,h/2,d/2],r=Math.min(.13,Math.min(w,h,d)*.24);
+ for(let i=0;i<p.count;i++){const a=[p.getX(i),p.getY(i),p.getZ(i)],q=[],o=[];
+  a.forEach((u,k)=>{const s=Math.sign(u),m=H[k]-r;q[k]=s*m;o[k]=Math.abs(u)>.4?s:0});
+  const l=Math.hypot(...o)||1;o.forEach((v,k)=>o[k]=v/l);p.setXYZ(i,q[0]+o[0]*r,q[1]+o[1]*r,q[2]+o[2]*r);n.setXYZ(i,...o)}
+ return g}
+const stud=new THREE.CylinderGeometry(.5,.5,1,14);
+function build(a){const root=new THREE.Group,G={};root.userData={G,a};
+ for(const [g,s,pos,c,rot,neon,st] of a.p){let q=G[g];const pv=a.piv[g]||[0,0,0];
+  if(!q){q=G[g]=new THREE.Group;q.position.set(...pv);q.userData.y=pv[1];root.add(q)}
+  const m=new THREE.Mesh(st?stud:cube(...s),mat(c,neon));if(st)m.scale.set(...s);
+  m.position.set(pos[0]-pv[0],pos[1]-pv[1],pos[2]-pv[2]);m.rotation.set(...rot.map(v=>v*Math.PI/180));m.castShadow=m.receiveShadow=true;q.add(m)}
+ return root}
+function pose(o,t){const {G,a}=o.userData,k=t*2.2*a.v,S=Math.sin(k),C=Math.cos(k),up=Math.max(0,S);
+ const r=(n,x=0,y=0,z=0)=>G[n]&&G[n].rotation.set(x,y,z);
+ o.position.y=0;o.rotation.z=0;o.scale.y=1+S*.012;
+ r('Head',S*.05,C*.08);r('Tail',0,S*.22);r('Tail2',Math.max(0,S)*.12);r('WingL',0,0,S*.08);r('WingR',0,0,-S*.08);r('Extra',0,k*.4);
+ switch(a.s){
+ case'wag':r('Tail',0,Math.sin(k*4)*.6);r('Head',0,0,S*.14);break;
+ case'hop':case'swing':o.position.y=up*1.1;r('LegBL',-up*.5);r('LegBR',-up*.5);r('WingR',0,0,S*.35);break;
+ case'waddle':o.rotation.z=S*.12;r('WingL',0,0,-up*.5);r('WingR',0,0,up*.5);break;
+ case'flap':{const f=Math.sin(k*3)*.35;r('WingL',0,0,f-.2);r('WingR',0,0,.2-f);o.position.y=.15+C*.12;break}
+ case'hoverwings':{const f=Math.sin(k*9)*.12;r('WingL',0,.1,-.25+f);r('WingR',0,-.1,.25-f);r('Extra',0,0,k*.4);o.position.y=.3+S*.2;break}
+ case'claws':r('WingL',0,S*.2);r('WingR',0,-S*.2);r('Tail',S*.14);break;
+ case'pound':r('WingL',-Math.max(0,Math.sin(k*3))*.6);r('WingR',-Math.max(0,-Math.sin(k*3))*.6);break;
+ case'stomp':r('LegFL',-up*.5);r('Head',S*.1);break;
+ case'prowl':r('LegFL',S*.3);r('LegBR',S*.3);r('LegFR',-S*.3);r('LegBL',-S*.3);break;
+ case'snap':r('Tail2',up*.25);r('Head',-up*.14);break;
+ case'trunk':r('Tail2',-up*.35,S*.12);break;
+ case'headspin':r('Head',0,Math.sin(k*.5)*1.4);break;
+ case'swim':o.position.y=.5+S*.35;r('Tail',S*.3);r('WingL',0,0,S*.35);r('WingR',0,0,-S*.35);r('Head',C*.07);r('Extra',0,k*.4);break;
+ case'balance':r('Head',0,0,S*.1);r('Extra',k*.6,0,S*.1);break;
+ case'fan':r('Tail',-.1+S*.09);break;
+ case'chew':r('Head',Math.sin(k*3)*.05,S*.1);break;
+ case'slither':r('Head',0,S*.3,C*.1);r('Tail',0,Math.sin(k*9)*.15);break;
+ case'alert':r('Head',0,Math.sign(S)*Math.min(1,Math.abs(S)*4)*.45);break;
+ case'curl':r('Tail',C*.08,S*.35);break}}
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});ren.outputEncoding=THREE.sRGBEncoding;ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+const sc=new THREE.Scene,cam=new THREE.PerspectiveCamera(30,1,.1,100),pivot=new THREE.Group;sc.add(pivot);
+sc.add(new THREE.HemisphereLight(0xffffff,0x9a8fb0,1.05));const sun=new THREE.DirectionalLight(0xfff1d6,1.7);sun.position.set(-7,13,-9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-9,right:9,top:11,bottom:-9});sun.shadow.bias=-.002;sun.shadow.normalBias=.03;sc.add(sun);
+const base=new THREE.Group;pivot.add(base);
+{const slab=new THREE.Mesh(cube(8.4,1,8.4),new THREE.MeshStandardMaterial({roughness:.6}));slab.position.y=-.68;slab.receiveShadow=true;base.add(slab);
+ const im=new THREE.InstancedMesh(stud,slab.material,25),M=new THREE.Matrix4;for(let i=0;i<25;i++){M.makeScale(.95,.2,.95).setPosition((i%5-2)*1.6,-.08,(Math.floor(i/5)-2)*1.6);im.setMatrixAt(i,M)}im.receiveShadow=true;base.add(im);base.userData.m=slab.material}
+const box=new THREE.Box3,ctr=new THREE.Vector3,siz=new THREE.Vector3;
+function frame(o,asp,pad,big){box.setFromObject(o);if(big)box.union(new THREE.Box3(new THREE.Vector3(-4,-1.6,-4),new THREE.Vector3(4,1,4)));box.getCenter(ctr);box.getSize(siz);const w=Math.hypot(siz.x,siz.z)*.92,h=siz.y+w*.25,d=Math.max(h,w/asp)*pad/2/Math.tan(15*Math.PI/180)+w*.3;cam.aspect=asp;cam.position.set(0,ctr.y+d*.24,-d);cam.lookAt(0,ctr.y,0);cam.updateProjectionMatrix()}
+const objs=ANIMALES.map(()=>null),get=i=>objs[i]=objs[i]||build(ANIMALES[i]);
+$('zonas').innerHTML=BIO.map((b,z)=>`<section style="--c:${b[1]}"><div><h2>${b[0]}</h2><p>${b[4]}</p><div class="grid">${ANIMALES.map((a,i)=>a.b!==z+1?'':`<button class="card" id="a${i}" aria-pressed="false"><canvas width="360" height="360"></canvas><h3>${a.n}</h3><span class="chip" style="--r:${RAR[a.r-1][1]}">${RAR[a.r-1][0]}</span></button>`).join('')}</div></div></section>`).join('');
+const st=$('stage'),ctx=st.getContext('2d');let cur=-1,yaw=.3,drag=null,seen=true;
+const fmt=v=>'$'+v.toLocaleString('es-CO',{maximumFractionDigits:1})+' por segundo';
+function show(i){i=(i+ANIMALES.length)%ANIMALES.length;const a=ANIMALES[i],r=RAR[a.r-1],b=BIO[a.b-1];
+ if(cur>=0)$('a'+cur).setAttribute('aria-pressed','false');cur=i;$('a'+i).setAttribute('aria-pressed','true');yaw=.3;
+ $('nom').textContent=a.n;$('rar').textContent=r[0];$('rar').style.setProperty('--r',r[1]);$('bio').textContent=b[0];$('ing').textContent=fmt(b[3]*r[2]);$('pro').textContent=r[3]+' de las veces';$('top').style.setProperty('--z',b[1])}
+function draw(o,w,h,c,pad,withBase){pivot.children.slice(1).forEach(x=>pivot.remove(x));pivot.add(o);base.visible=withBase;ren.setSize(w,h,false);frame(o,w/h,pad);ren.render(sc,cam);c.clearRect(0,0,w,h);c.drawImage(ren.domElement,0,0)}
+$('zonas').onclick=e=>{const c=e.target.closest('.card');if(c){show(+c.id.slice(1));scrollTo({top:0})}};
+$('prev').onclick=()=>show(cur-1);$('next').onclick=()=>show(cur+1);
+st.onpointerdown=e=>{drag=e.clientX;st.setPointerCapture(e.pointerId)};st.onpointermove=e=>{if(drag!==null){yaw+=(e.clientX-drag)*.011;drag=e.clientX}};st.onpointerup=st.onpointercancel=()=>drag=null;
+const io=new IntersectionObserver(e=>seen=e[0].isIntersecting);io.observe(st);
+show(7);let q=0,last=0;
+function loop(ms){requestAnimationFrame(loop);const t=ms/1000,dt=Math.min(.05,t-last);last=t;
+ // miniaturas: dos por fotograma
+ for(let k=0;k<2&&q<ANIMALES.length;k++,q++){const o=get(q);pose(o,.4);o.position.y=0;pivot.rotation.y=.6;draw(o,360,360,$('a'+q).firstChild.getContext('2d'),.84,false)}
+ if(!seen)return;const dpr=Math.min(2,devicePixelRatio||1),w=Math.round(st.clientWidth*dpr),h=Math.round(st.clientHeight*dpr);if(st.width!==w||st.height!==h){st.width=w;st.height=h}
+ const o=get(cur);pose(o,.4);base.userData.m.color.copy(lin(BIO[ANIMALES[cur].b-1][2]));pivot.rotation.y=.55;
+ pivot.children.slice(1).forEach(x=>pivot.remove(x));pivot.add(o);base.visible=true;ren.setSize(w,h,false);
+ pivot.rotation.y=.55;if(o.userData.f!==w/h){frame(o,w/h,1.0,true);o.userData.f=w/h;o.userData.c=[cam.position.clone(),cam.quaternion.clone()]}
+ cam.position.copy(o.userData.c[0]);cam.quaternion.copy(o.userData.c[1]);cam.aspect=w/h;cam.updateProjectionMatrix();
+ pivot.rotation.y=yaw+(calm?0:Math.sin(t*.6)*.55);pose(o,calm?.4:t);ren.render(sc,cam);ctx.clearRect(0,0,w,h);ctx.drawImage(ren.domElement,0,0)}
+requestAnimationFrame(loop);
+}
+</script></body></html>
