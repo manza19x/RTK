@@ -2,6 +2,7 @@
 import json, os
 import biomas_1_4, biomas_5_8  # noqa: F401
 import dsl
+import poderes  # noqa: F401  (debe ir después de los biomas)
 ids = [a.id for a in dsl.ALL]
 assert len(set(ids)) == 64, len(set(ids))
 for b in range(1, 9):

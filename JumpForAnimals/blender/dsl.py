@@ -10,6 +10,8 @@ ESCALA = {1: 1, 2: 1.1, 3: 1.2, 4: 1.3, 5: 1.6, 6: 2, 7: 2.5, 8: 3.2}
 
 
 class Animal:
+    _ojo = ""
+
     def __init__(self, id, name, biome, rarity, style, speed=1.0):
         self.id, self.name, self.biome, self.rarity = id, name, biome, rarity
         self.style, self.speed = style, speed
@@ -18,7 +20,7 @@ class Animal:
 
     def b(self, g, size, pos, col, rot=(0, 0, 0), neon=False, kind="box"):
         """Un cubo (con bordes redondeados en Blender)."""
-        self.parts.append(dict(g=g, size=tuple(size), pos=tuple(pos), col=col, rot=tuple(rot),
+        self.parts.append(dict(ojo=self._ojo, g=g, size=tuple(size), pos=tuple(pos), col=col, rot=tuple(rot),
                                neon=neon, kind=kind))
         return self
 
@@ -43,8 +45,11 @@ class Animal:
     def eye(self, g, x, y, z, s=0.5, mood="n", iris="#15151c", white="#ffffff", lid=None):
         """Par de ojos sobre el plano frontal z. mood: n, angry, sleepy, happy."""
         w = s if mood != "happy" else s * 0.9
+        self._ojo = "blanco"
         self.m(g, (w, s * 1.2, 0.12), (x, y, z - 0.03), white)
+        self._ojo = "iris"
         self.m(g, (w * 0.58, s * 0.8, 0.12), (x - w * 0.1, y - s * 0.08, z - 0.09), iris)
+        self._ojo = ""
         self.m(g, (w * 0.22, s * 0.25, 0.08), (x - w * 0.02, y + s * 0.2, z - 0.15), "#ffffff")
         lid = lid or "#2a2230"
         if mood == "angry":
