@@ -5,6 +5,9 @@ Cada pieza pertenece a un grupo (Body, Head, Tail, LegFL, WingL...) que se anima
 """
 ALL = []
 
+# Cada zona es más grande que la anterior (multiplica el modelo entero)
+ESCALA = {1: 1, 2: 1.1, 3: 1.2, 4: 1.3, 5: 1.6, 6: 2, 7: 2.5, 8: 3.2}
+
 
 class Animal:
     def __init__(self, id, name, biome, rarity, style, speed=1.0):
