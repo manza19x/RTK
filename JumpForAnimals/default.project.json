@@ -1,0 +1,20 @@
+{
+  "name": "JumpForAnimals",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Animales": { "$path": "export/animales.rbxmx" }
+    },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": { "CameraMaxZoomDistance": 60, "CharacterWalkSpeed": 28 },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Workspace": {
+      "$properties": { "StreamingEnabled": true, "StreamingMinRadius": 256, "StreamingTargetRadius": 1024, "Gravity": 196.2, "FallenPartsDestroyHeight": -500 }
+    },
+    "Players": { "$properties": { "MaxPlayers": 8, "RespawnTime": 2 } },
+    "Lighting": { "$properties": { "ClockTime": 13.5, "Brightness": 2.6, "Ambient": [0.42, 0.42, 0.48], "OutdoorAmbient": [0.52, 0.54, 0.6], "GlobalShadows": true } }
+  }
+}

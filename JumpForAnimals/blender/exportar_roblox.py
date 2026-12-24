@@ -74,6 +74,7 @@ def main():
             r = a.rarity - 1
             datos = item("StringValue", s("Name", "Nombre") + s("Value", a.name)) + item("StringValue", s("Name", "Rareza") + s("Value", RAR[r])) + item("StringValue", s("Name", "Animacion") + s("Value", a.style))
             datos += item("NumberValue", s("Name", "IngresosPorSegundo") + f'<double name="Value">{30 ** (b - 1) * MULT[r]}</double>') + item("NumberValue", s("Name", "Probabilidad") + f'<double name="Value">{PESO[r]}</double>')
+            datos += item("Vector3Value", s("Name", "Origen") + f'<Vector3 name="Value"><X>{f(o[0])}</X><Y>0</Y><Z>{f(o[2])}</Z></Vector3>')
             modelos += item("Model", s("Name", a.id), item("Folder", s("Name", "Datos"), datos) + hijos)
         z += paso * .75
         filas.append(item("Folder", s("Name", f"{b}_{BIO[b - 1]}"), modelos))
@@ -81,6 +82,12 @@ def main():
     ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "export", "animales.rbxmx")
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     open(ruta, "w").write(xml)
+    # catálogo que usa el juego
+    luau = ["-- GENERADO por blender/exportar_roblox.py. No editar a mano: cambia los .py y vuelve a ejecutar.", "--!strict", "return {"]
+    for a in sorted(dsl.ALL, key=lambda a: (a.biome, a.rarity)):
+        luau.append(f'\t{{ id = "{a.id}", nombre = "{a.name}", bioma = {a.biome}, rareza = {a.rarity}, estilo = "{a.style}", ritmo = {a.speed} }},')
+    luau.append("}")
+    open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "shared", "Animals.luau"), "w").write("\n".join(luau) + "\n")
     print(xml.count('class="Part"'), "parts,", round(len(xml) / 1e6, 1), "MB")
 
 

@@ -1,0 +1,195 @@
+--!strict
+-- Carga y guarda perfiles. Si DataStore no está disponible (Studio sin publicar) juega en memoria y NO guarda.
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Economy = require(game:GetService("ReplicatedStorage").Shared.Economy)
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local DataService = {}
+
+export type Perfil = {
+	dinero: number, salto: number, record: number, rebirths: number, espacios: number, nivelBase: number,
+	pendiente: number, mochila: { [string]: number }, colocados: { [string]: string }, indice: { [string]: boolean },
+	ajustes: { [string]: boolean }, capturas: number,
+}
+
+local CLAVE, BLOQUEO = "perfil_v1_", 600
+local perfiles: { [Player]: Perfil } = {}
+local guardable: { [Player]: boolean } = {}
+local servidor = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
+local almacen: DataStore? = nil
+
+function DataService.nuevo(): Perfil
+	return {
+		dinero = 0, salto = 0, record = 0, rebirths = 0, espacios = Config.Base.espaciosInicio, nivelBase = 1, pendiente = 0,
+		mochila = {}, colocados = {}, indice = {}, ajustes = { sonido = true, efectos = true, camara = true }, capturas = 0,
+	}
+end
+
+local function num(v: any, min: number, max: number, def: number): number
+	return if type(v) == "number" and v == v then math.clamp(v, min, max) else def
+end
+
+-- Nunca confía en lo guardado: corrige valores raros y borra animales que ya no existen.
+function DataService.sanear(d: any): Perfil
+	local p = DataService.nuevo()
+	if type(d) ~= "table" then
+		return p
+	end
+	p.dinero = num(d.dinero, 0, 1e60, 0)
+	p.pendiente = num(d.pendiente, 0, 1e60, 0)
+	p.salto = math.floor(num(d.salto, 0, Config.Salto.nivelMax, 0))
+	p.record = num(d.record, 0, 1e7, 0)
+	p.rebirths = math.floor(num(d.rebirths, 0, 1e5, 0))
+	p.espacios = math.floor(num(d.espacios, Config.Base.espaciosInicio, Config.Base.espaciosMax, Config.Base.espaciosInicio))
+	p.nivelBase = math.floor(num(d.nivelBase, 1, Config.Base.nivelMax, 1))
+	p.capturas = math.floor(num(d.capturas, 0, 1e12, 0))
+	for id, n in (if type(d.mochila) == "table" then d.mochila else {}) do
+		if Economy.PorId[id] then
+			local k = math.floor(num(n, 0, 1e6, 0))
+			if k > 0 then
+				p.mochila[id] = k
+			end
+		end
+	end
+	for hueco, id in (if type(d.colocados) == "table" then d.colocados else {}) do
+		local h = tonumber(hueco)
+		if h and h % 1 == 0 and h >= 1 and h <= p.espacios and Economy.PorId[id] then
+			p.colocados[tostring(h)] = id
+		end
+	end
+	for id, v in (if type(d.indice) == "table" then d.indice else {}) do
+		if Economy.PorId[id] and v == true then
+			p.indice[id] = true
+		end
+	end
+	for k in p.ajustes do
+		if type(d.ajustes) == "table" and type(d.ajustes[k]) == "boolean" then
+			p.ajustes[k] = d.ajustes[k]
+		end
+	end
+	return p
+end
+
+local function intentar(f: () -> any): (boolean, any)
+	local ok, r
+	for i = 1, 4 do
+		ok, r = pcall(f)
+		if ok then
+			return true, r
+		end
+		task.wait(i * 1.5)
+	end
+	return false, r
+end
+
+function DataService.cargar(jugador: Player): Perfil?
+	if not almacen then
+		perfiles[jugador] = DataService.nuevo()
+		return perfiles[jugador]
+	end
+	local ocupado = false
+	local ok, dato
+	for _ = 1, 6 do
+		ocupado = false
+		ok, dato = intentar(function()
+			return (almacen :: DataStore):UpdateAsync(CLAVE .. jugador.UserId, function(viejo: any)
+				viejo = viejo or {}
+				if viejo.servidor and viejo.servidor ~= servidor and os.time() - (viejo.visto or 0) < BLOQUEO then
+					ocupado = true
+					return nil
+				end
+				ocupado = false
+				viejo.servidor, viejo.visto = servidor, os.time()
+				return viejo
+			end)
+		end)
+		if ok and not ocupado then
+			break
+		end
+		task.wait(5)
+		if not jugador.Parent then
+			return nil
+		end
+	end
+	if not ok or ocupado then
+		-- mejor pedir que vuelva a entrar que arriesgarse a borrar su partida
+		jugador:Kick("No pudimos cargar tu partida. Vuelve a entrar en un minuto: tus animales están a salvo.")
+		return nil
+	end
+	perfiles[jugador] = DataService.sanear(dato.perfil)
+	guardable[jugador] = true
+	return perfiles[jugador]
+end
+
+function DataService.guardar(jugador: Player, soltar: boolean?)
+	local p = perfiles[jugador]
+	if not p or not guardable[jugador] or not almacen then
+		return
+	end
+	local ok, err = intentar(function()
+		return (almacen :: DataStore):UpdateAsync(CLAVE .. jugador.UserId, function(viejo: any)
+			viejo = viejo or {}
+			if viejo.servidor and viejo.servidor ~= servidor then
+				return nil -- otra sesión es la dueña
+			end
+			viejo.perfil = p
+			viejo.servidor = if soltar then nil else servidor
+			viejo.visto = os.time()
+			return viejo
+		end)
+	end)
+	if not ok then
+		warn("[DataService] no se pudo guardar a", jugador.Name, err)
+	end
+end
+
+function DataService.get(jugador: Player): Perfil?
+	return perfiles[jugador]
+end
+
+function DataService.soltar(jugador: Player)
+	DataService.guardar(jugador, true)
+	perfiles[jugador], guardable[jugador] = nil, nil
+end
+
+function DataService.iniciar()
+	local ok, r = pcall(function()
+		local a = DataStoreService:GetDataStore("JumpForAnimals")
+		if RunService:IsStudio() then
+			a:GetAsync("prueba") -- falla si Studio no tiene acceso a la API
+		end
+		return a
+	end)
+	if ok then
+		almacen = r
+	else
+		warn("[DataService] Sin DataStore: se juega en memoria y no se guarda nada.")
+	end
+	task.spawn(function()
+		while true do
+			task.wait(150)
+			for _, j in Players:GetPlayers() do
+				DataService.guardar(j)
+				task.wait(1)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		local faltan = 0
+		for j in perfiles do
+			faltan += 1
+			task.spawn(function()
+				DataService.soltar(j)
+				faltan -= 1
+			end)
+		end
+		local t = os.clock()
+		while faltan > 0 and os.clock() - t < 25 do
+			task.wait(0.2)
+		end
+	end)
+end
+
+return DataService
