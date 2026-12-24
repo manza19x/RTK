@@ -8,7 +8,7 @@ local Es = cargar("src/server/Services/EconomyService.luau")
 local Data = { espacios = Config.Base.espaciosInicio }
 local function partida(rebirths, semilla, cada)
 	math.randomseed(semilla)
-	local p = { dinero = 0, salto = 0, rebirths = rebirths, espacios = Data.espacios, nivelBase = 1, pendiente = 0, mochila = {}, colocados = {}, indice = {}, capturas = 0, mutantes = 0 }
+	local p = { dinero = 0, salto = 0, rebirths = rebirths, espacios = Data.espacios, nivelBase = 1, pendiente = 0, mochila = {}, favoritos = {}, reservas = {}, colocados = {}, indice = {}, capturas = 0, mutantes = 0 }
 	local hitos, primera = {}, nil
 	for t = 1, 60 * 60 * 14 do
 		Es.producir(p, 1)

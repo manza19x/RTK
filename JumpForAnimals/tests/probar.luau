@@ -337,8 +337,162 @@ raiz.CFrame = CF.new(0, 20, 0)
 M.avanzar(1)
 ver("deja saltar dentro del límite", raiz.CFrame.Position.Y == 20)
 
+-- ---- sistemas de la versión 3
+M.servidor = true
+do
+	local D3, Inv, Cos, Ev = mod("DataService"), mod("InventoryService"), mod("CosmeticService"), mod("EventService")
+	local E3 = M.modulo(game:GetService("ReplicatedStorage").Shared.Economy)
+	-- una partida de la versión 2 carga entera y recibe los valores nuevos por defecto
+	local v2 = D3.sanear({ dinero = 500, salto = 12, capturas = 9, estrellas = 33, mochila = { Gato = 3 }, colocados = { ["1"] = "Perro#Golden" }, indice = { Perro = true }, titulos = { Cuidador = true }, titulo = "Cuidador", decor = { fuente = true }, ajustes = { sonido = false, efectos = true, camara = true } })
+	ver("v2 conserva dinero, estrellas y animales", v2.dinero == 500 and v2.estrellas == 33 and v2.mochila.Gato == 3 and v2.colocados["1"] == "Perro#Golden" and v2.titulo == "Cuidador" and v2.decor.fuente and v2.ajustes.sonido == false)
+	ver("v2 recibe lo nuevo", v2.ajustes.cine == true and v2.puesto.estela == "clasica" and v2.puesto.skin == "nivel" and v2.mascota == "" and v2.calidad == "auto" and next(v2.favoritos) == nil)
+	local sucio = D3.sanear({ favoritos = { Gato = true, Falso = true }, reservas = { ["Gato#Golden"] = true, x = 4 }, cosmeticos = { ["estela:fuego"] = true, ["estela:gratis"] = true, basura = true }, puesto = { estela = "galaxia", skin = "lava" }, mascota = "Nadie", calidad = "ultra" })
+	ver("limpia datos nuevos falsos", sucio.favoritos.Gato and not sucio.favoritos.Falso and sucio.reservas["Gato#Golden"] and not sucio.reservas.x and sucio.cosmeticos["estela:fuego"] and not sucio.cosmeticos["estela:gratis"] and not sucio.cosmeticos.basura)
+	ver("no deja puesto lo que no es suyo", sucio.puesto.estela == "clasica" and sucio.puesto.skin == "nivel" and sucio.mascota == "" and sucio.calidad == "auto")
+	local vuelta = D3.sanear(D3.sanear({ cosmeticos = { ["skin:lava"] = true }, puesto = { skin = "lava" }, mascota = "Gato", calidad = "baja", eventos = 4 }))
+	ver("lo nuevo sobrevive a guardar y cargar", vuelta.puesto.skin == "lava" and vuelta.mascota == "Gato" and vuelta.calidad == "baja" and vuelta.eventos == 4)
+
+	-- vender repetidos: protege favoritos, reservados, mutaciones y grupos de fusión
+	local q = D3.nuevo()
+	q.mochila = { Perro = 3, Gato = 4, Conejo = 6, Oveja = 5, Vaca = 2, ["Perro#Golden"] = 3 }
+	q.colocados = { ["1"] = "Vaca" }
+	q.favoritos.Perro = true
+	q.reservas.Conejo = true
+	local venta, n, total, fus = E3.repetidos(q)
+	ver("no vende favoritos", venta.Perro == nil)
+	ver("no vende reservados", venta.Conejo == nil)
+	ver("deja uno de cada uno", venta.Gato == 3 and venta.Oveja == 4 and venta["Perro#Golden"] == 2)
+	ver("avisa de lo que se podría fusionar", fus == 2, fus)
+	ver("vende lo que ya está en la base", venta.Vaca == 2)
+	local antes = q.dinero
+	local n2, total2 = Inv.venderRepetidos(q)
+	ver("la vista previa coincide con la venta", n == n2 and total == total2 and q.dinero == antes + total, total)
+	ver("tras vender quedan los protegidos", q.mochila.Perro == 3 and q.mochila.Conejo == 6 and q.mochila.Gato == 1 and q.mochila.Oveja == 1 and q.mochila.Vaca == nil)
+	ver("favorito no se vende suelto", Inv.vender(q, "Perro") == 0 and q.mochila.Perro == 3)
+	q.mochila.Perro = 4
+	ver("favorito no se fusiona", not (Inv.fusionar(q, "Perro")) and q.mochila.Perro == 4)
+	ver("reservado sí se fusiona", (Inv.fusionar(q, "Conejo")) and q.mochila.Conejo == 2 and q.mochila["Conejo#Golden"] == 1)
+
+	-- cosméticos: se pagan una vez, los de evento no se compran
+	q.estrellas = 20
+	ver("compra estela", (Cos.usar(q, "estela", "fuego")) and q.estrellas == 5 and q.puesto.estela == "fuego")
+	ver("volver a ponerla es gratis", (Cos.usar(q, "estela", "clasica")) and (Cos.usar(q, "estela", "fuego")) and q.estrellas == 5)
+	ver("sin estrellas no compra", not (Cos.usar(q, "skin", "galaxia")) and q.estrellas == 5 and q.puesto.skin == "nivel")
+	q.estrellas = 999
+	ver("lo de evento no se compra", not (Cos.usar(q, "estela", "aurora")) and q.estrellas == 999)
+	ver("evento regala una sola vez", Cos.regalar(q, "aurora") == "Aurora" and Cos.regalar(q, "aurora") == nil and (Cos.usar(q, "estela", "aurora")))
+	ver("cosmético inventado", not (Cos.usar(q, "estela", "zzz")) and not (Cos.usar(q, "zzz", "fuego")) and not (Cos.usar(q, 4, {})))
+	ver("acompañante propio", (Cos.mascota(q, "Gato")) and q.mascota == "Gato")
+	ver("acompañante ajeno no", not (Cos.mascota(q, "Quimera")) and q.mascota == "Gato")
+	q.mochila.Gato = nil
+	Cos.revisar(q)
+	ver("si ya no lo tienes deja de seguirte", q.mascota == "")
+	-- cada evento tiene recompensa propia
+	local premios = {}
+	for _, l in E3.Cosmetico do
+		for _, x in l do
+			if x.evento then
+				premios[x.evento] = true
+			end
+		end
+	end
+	for _, x in Ev.porId do
+		ver("premio propio de " .. x.id, premios[x.id])
+	end
+
+	-- acciones por el remoto
+	ver("marca favorito", (pedir("favorito", "Conejo")) and ultimo().favoritos.Conejo)
+	ver("rechaza favorito raro", not (pedir("favorito", { 1 })) and not (pedir("reservar", "Falso")))
+	ver("rechaza cosmético raro", not (pedir("cosmetico", "fuego")) and not (pedir("cosmetico", {})) and not (pedir("mascota", 7)))
+	ver("calidad", (pedir("calidad", "baja")) and ultimo().calidad == "baja" and not (pedir("calidad", "ultra")) and (pedir("calidad", "auto")))
+	pedir("favorito", "Conejo")
+	local yo = D3.get(j)
+	yo.cosmeticos["skin:lava"] = true
+	ver("cambia la skin de la base", (pedir("cosmetico", { tipo = "skin", id = "lava" })) and ws.Mundo.Base1:GetAttribute("Aspecto") == yo.nivelBase .. "lava", ws.Mundo.Base1:GetAttribute("Aspecto"))
+	pedir("cosmetico", { tipo = "skin", id = "nivel" })
+
+	-- los cinco eventos, de principio a fin
+	for id, x in Ev.porId do
+		local est0, ev0 = yo.estrellas, yo.eventos
+		Ev.empezar(id)
+		ver(id .. " empieza", ws:GetAttribute("Evento") == id and ws:GetAttribute("EventoMeta") == x.meta)
+		for k = 1, 60 do
+			Ev.paso()
+			M.avanzar(0.55, 0.55)
+			local p = ws.Evento:GetChildren()[1]
+			if id == "eclipse" then
+				mod("AnimalService").alCapturar(j, "Perro")
+			elseif p then
+				raiz.CFrame = p.CFrame
+				if p:FindFirstChild("ProximityPrompt") then
+					if k == 1 then
+						raiz.CFrame = p.CFrame + V3.new(0, 0, 300)
+						p.ProximityPrompt.Triggered:disparar(j)
+						ver(id .. " de lejos no cuenta", ws:GetAttribute("EventoN") == 0)
+						raiz.CFrame = p.CFrame
+					end
+					p.ProximityPrompt.Triggered:disparar(j)
+				else
+					p.Touched:disparar(raiz)
+				end
+			end
+			if ws:GetAttribute("EventoN") >= x.meta then
+				break
+			end
+		end
+		ver(id .. " llega a la meta", ws:GetAttribute("EventoN") == x.meta, ws:GetAttribute("EventoN"))
+		ver(id .. " paga su premio", Ev.terminar() and yo.estrellas == est0 + x.estrellas and yo.eventos == ev0 + 1)
+		ver(id .. " limpia", ws:GetAttribute("Evento") == nil and #ws.Evento:GetChildren() == 0)
+	end
+	local tiene = 0
+	for k in yo.cosmeticos do
+		tiene += 1
+	end
+	ver("cinco cosméticos de evento", tiene == 6, tiene)
+	Ev.empezar("cristales")
+	Ev.sumar(j, 2)
+	local e1 = yo.estrellas
+	ver("sin meta no hay premio", not Ev.terminar() and yo.estrellas == e1)
+	Ev.empezar("cristales")
+	Ev.sumar(j, 1)
+	-- otro jugador termina el evento: aportar menos del mínimo no cobra
+	for _ = 1, 20 do
+		Ev.sumar(j, 0)
+	end
+	Ev.terminar()
+	ver("aportar poco no cobra", yo.estrellas == e1)
+
+	-- gestos: los 64 animales tienen el suyo, distinto y con partes que existen
+	local Gest = M.modulo(game:GetService("ReplicatedStorage").Shared.Gestos)
+	local B3 = M.modulo(game:GetService("ReplicatedStorage").Shared.AnimalBuilder)
+	local vistos, malos, total64 = {}, {}, 0
+	for _, a in E3.Lista do
+		local g = Gest[a.id]
+		local f = g and table.concat(g, ";")
+		if not g or vistos[f] then
+			table.insert(malos, a.id)
+		else
+			vistos[f] = true
+			total64 += 1
+		end
+		local v = B3.crear(a.id, 1)
+		local grupos = {}
+		for _, r in v.raices do
+			grupos[r.Name] = true
+		end
+		for k in B3.gestos[a.id] do
+			if not grupos[k] then
+				table.insert(malos, a.id .. "." .. k)
+			end
+		end
+		v.modelo:Destroy()
+	end
+	ver("64 gestos propios y válidos", total64 == 64 and #malos == 0, table.concat(malos, " "))
+end
+
 -- ---- cliente
 M.servidor = false
+M.soldar = process.args[2] ~= nil
 M.alCrearGui = PANTALLA
 M.ejecutar(game:GetService("StarterPlayer").StarterPlayerScripts.Client)
 M.avanzar(3)
@@ -351,6 +505,10 @@ for _, m in game:GetService("StarterPlayer").StarterPlayerScripts.Client:GetChil
 end
 local gui = pg.Juego
 ver("interfaz creada", gui ~= nil)
+cam.CFrame = CF.new(150, 10, 60)
+M.avanzar(1)
+local alta = #ws.SuperficieLocal:GetChildren()
+ver("genera studs y hierba cerca", alta > 40, #ws.SuperficieLocal:GetChildren())
 -- alturas: el salto calculado llega a cada bioma y nunca pide más de 1000
 local cargar = require("./cargador")
 local Config, Eco, HM = cargar("src/shared/Config.luau"), cargar("src/shared/Economy.luau"), cargar("src/shared/HeightMap.luau")
@@ -513,7 +671,8 @@ if salida then
 	j:SetAttribute("Pendiente", 1240000000)
 	j:SetAttribute("Record", 17400)
 	raiz.CFrame = CF.new(0, 1150, 0)
-	local est = { salto = 43, espacios = 12, nivelBase = 2, rebirths = 1, mochila = moch, colocados = col2, indice = ind, ajustes = { sonido = true, efectos = true, camara = false }, capturas = 90, multiplicador = 1.8,
+	local est = { salto = 43, espacios = 12, nivelBase = 2, rebirths = 1, mochila = moch, colocados = col2, indice = ind, ajustes = { sonido = true, efectos = true, camara = false, cine = true }, capturas = 90, multiplicador = 1.8,
+		favoritos = { Fenix = true, ["Perro#Galaxy"] = true }, reservas = { ["Tigre#Golden"] = true }, cosmeticos = { ["estela:fuego"] = true }, puesto = { estela = "fuego", aterrizaje = "onda", skin = "nivel" }, mascota = "Gato", calidad = "auto", eventos = 1,
 		estrellas = 86, mutantes = 6, fusiones = 4, completadas = 7, tutorial = 4, record = 17400, logros = { cap1 = true, alt1 = true }, titulos = { Tocanubes = true, ["Rey de la Jungla"] = true, Cuidador = true }, titulo = "Tocanubes", biomas = {}, decor = { flores = true, faroles = false, fuente = true },
 		misiones = { dia = 1, lista = { { id = "capturar", meta = 25, n = 25, reclamada = false }, { id = "subir", meta = 20000, n = 8450, reclamada = false }, { id = "fusion", meta = 2, n = 2, reclamada = true } } } }
 	remotos.Estado.OnClientEvent:disparar(est)
@@ -526,11 +685,50 @@ if salida then
 	M.avanzar(0.3)
 	remotos.Aviso.OnClientEvent:disparar("¡Apareció Quimera Suprema (Divine) en Dimensión Secreta!", "raro")
 	foto("hud")
-	for _, n in { "Animales", "Indice", "Tienda", "Renacer", "Ajustes", "Misiones", "Logros", "Ranking", "Base" } do
+	for _, n in { "Animales", "Indice", "Tienda", "Renacer", "Ajustes", "Misiones", "Logros", "Ranking", "Base", "Estilo" } do
 		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
 		foto(n)
 		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
 	end
+	local function pulsar(texto, donde)
+		for _, d in (donde or gui):GetDescendants() do
+			if d.ClassName == "TextButton" and d:FindFirstChild("Cara") and d.Cara.Texto.Text == texto then
+				d.Activated:disparar()
+				return true
+			end
+		end
+		print("no encuentro el botón", texto)
+		return false
+	end
+	local function tecla(n)
+		M.acciones["Panel" .. n](nil, roblox.Enum.UserInputState.Begin)
+	end
+	tecla("Animales")
+	pulsar("Fusionar a Golden")
+	foto("fusion")
+	tecla("Animales")
+	tecla("Animales")
+	pulsar("Rareza: todas")
+	foto("filtro")
+	pulsar("Epic")
+	foto("filtrado")
+	pulsar("Rareza: Epic")
+	pulsar("Todas")
+	pulsar("Vender repetidos")
+	foto("vender")
+	tecla("Animales")
+	tecla("Estilo")
+	for _, x in { "Aterrizaje", "Base", "Títulos", "Acompañante" } do
+		pulsar(x, gui.Estilo)
+		foto("estilo_" .. string.sub(x, 1, 1))
+	end
+	tecla("Estilo")
+	ws:SetAttribute("EventoN", 5)
+	ws:SetAttribute("EventoMeta", 14)
+	ws:SetAttribute("EventoFin", 1000 + M.reloj + 80)
+	ws:SetAttribute("Evento", "eclipse")
+	M.avanzar(0.3)
+	foto("evento")
 	gui.AbsoluteSize = roblox.Vector2.new(844, 390)
 	ws.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):disparar()
 	foto("movil")
@@ -572,11 +770,89 @@ if salida then
 	ps = {}
 	sacar(f)
 	fs.writeFile(salida .. "/desfile.json", serde.encode("json", ps))
+	-- escenas de eventos con todo lo que dibuja el cliente
+	ws:SetAttribute("Evento", nil)
+	M.servidor = true
+	local Ev = mod("EventService")
+	raiz.CFrame = CF.new(20, 3, -40)
+	j:SetAttribute("Mascota", "Perro")
+	for _, id in { "gigantes", "meteoritos", "cristales", "aurora", "eclipse" } do
+		M.servidor = true
+		Ev.empezar(id)
+		for _ = 1, 8 do
+			Ev.paso()
+		end
+		M.servidor = false
+		cam.CFrame = CF.new(20, 14, -60)
+		ws:GetAttributeChangedSignal("Evento"):disparar()
+		M.avanzar(3)
+		ps = {}
+		sacar(ws.Mundo)
+		for _, n in { "EventoLocal", "Acompanantes", "SuperficieLocal" } do
+			sacar(ws[n])
+		end
+		local g = ws.Evento:FindFirstChild("Gigante")
+		fs.writeFile(salida .. "/esc_" .. id .. ".json", serde.encode("json", { p = ps, g = g and { g.CFrame.Position.X, g.CFrame.Position.Z } or nil }))
+		local dibujados = #ws.EventoLocal:GetChildren()
+		M.servidor = true
+		Ev.terminar()
+		M.servidor = false
+		ws:GetAttributeChangedSignal("Evento"):disparar()
+		M.avanzar(1)
+		local quedan = 0
+		for _, x in ws.EventoLocal:GetChildren() do
+			quedan += if x:IsA("Model") then 1 else 0
+		end
+		ver(id .. ": el cliente lo dibuja y luego lo limpia", dibujados > 0 and quedan == 0, dibujados .. "/" .. quedan)
+	end
 	est.tutorial = 0
 	est.salto = 0
 	remotos.Estado.OnClientEvent:disparar(est)
 	remotos.Efecto.OnClientEvent:disparar("captura", "Fenix#Golden", true)
 	foto("nuevo")
+end
+-- presentación de un animal raro: la cámara se va y vuelve, y el mundo no cambia de bioma
+do
+	M.servidor = false
+	local Cal
+	for _, m in game:GetService("StarterPlayer").StarterPlayerScripts.Client:GetChildren() do
+		if m.Name == "Calidad" then
+			Cal = M.modulo(m)
+		end
+	end
+	M.avanzar(5)
+	local sitio = CF.new(30, 20, 40)
+	cam.CFrame = sitio
+	game:GetService("ReplicatedStorage").Remotes.Efecto.OnClientEvent:disparar("captura", "Fenix#Golden", true)
+	M.avanzar(1.6)
+	ver("presentación en curso", gui:FindFirstChild("Cine") ~= nil and not gui.HUD.Visible and cam.CFrame.Position.Y > 5000 and Cal.ojo().Y == 20)
+	if salida then
+		local ps = {}
+		for _, m in ws:GetChildren() do
+			if m.ClassName == "Model" and m:FindFirstChildOfClass("Model") and m.Name ~= "Tester" then
+				for _, d in m:GetDescendants() do
+					if d:IsA("BasePart") and d.Transparency < 0.95 then
+						table.insert(ps, { s = { d.Size.X, d.Size.Y, d.Size.Z }, c = { d.CFrame:GetComponents() }, k = "#" .. d.Color:ToHex(), n = d.Material == roblox.Enum.Material.Neon, y = d.Shape == roblox.Enum.PartType.Cylinder, b = false, t = d.Transparency })
+					end
+				end
+			end
+		end
+		fs.writeFile(salida .. "/esc_cine.json", serde.encode("json", { p = ps, cam = { cam.CFrame:GetComponents() } }))
+	end
+	M.avanzar(3)
+	ver("la presentación termina y devuelve la cámara", gui:FindFirstChild("Cine") == nil and gui.HUD.Visible and cam.CFrame == sitio and Cal.fijo == nil)
+	game:GetService("ReplicatedStorage").Remotes.Efecto.OnClientEvent:disparar("captura", "Perro", true)
+	M.avanzar(0.2)
+	ver("un animal común no corta el juego", gui:FindFirstChild("Cine") == nil and gui:FindFirstChild("Nuevo") ~= nil)
+	-- calidad gráfica
+	Cal.poner("baja")
+	M.avanzar(1)
+	local usados = 0
+	for _, p in ws.SuperficieLocal:GetChildren() do
+		usados += if p.CFrame.Position.Y > -1000 then 1 else 0
+	end
+	ver("en baja no hay studs ni hierba", usados == 0 and not game:GetService("Lighting").GlobalShadows, usados)
+	Cal.poner("alta")
 end
 -- salida del jugador: guarda y suelta el bloqueo
 M.servidor = true

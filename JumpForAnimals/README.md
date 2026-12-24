@@ -39,7 +39,7 @@ ve el bioma siguiente desde abajo, el salto dura pocos segundos y no se superan 
 - `src/client`: `JumpController`, `AnimalController`, `WorldController`, `DecorController`, `TutorialController`,
   `UIController`, `Componentes`, `Sonidos`.
 - `blender`: los 64 animales. `biomas_*.py` son los modelos, `poderes.py` añade armaduras y brillos.
-- `export`: `JumpForAnimals.rbxl`, `animales.rbxmx` y `fbx/`.
+- `export`: `JumpForAnimals.rbxl` (versión 3; las anteriores terminan en `_v2` y `_v1_original`), `animales.rbxmx` y `fbx/`.
 - `pagina`: la galería 3D.
 
 ## Seguridad y rendimiento

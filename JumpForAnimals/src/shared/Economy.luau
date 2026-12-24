@@ -148,4 +148,47 @@ function Economy.precioVenta(id: string): number
 	return math.floor(Economy.ingreso(id) * Config.Base.ventaSegundos)
 end
 
+-- Repetidos de la mochila: deja uno de cada animal, contando los colocados, y nunca toca favoritos ni reservados.
+-- La interfaz usa esta misma función para enseñar el total antes de confirmar.
+-- Devuelve (venta por animal, cuántos, dinero, cuántos animales distintos se podrían fusionar en vez de vender).
+-- Ojo: si se protege más de la cuenta la mochila se llena y la partida se frena (ver tests/simulacion.luau).
+function Economy.repetidos(p: any): ({ [string]: number }, number, number, number)
+	local puestos = {}
+	for _, id in p.colocados do
+		puestos[id] = true
+	end
+	local venta, n, total, fusionables = {}, 0, 0, 0
+	for id, k in p.mochila do
+		if not p.favoritos[id] and not p.reservas[id] then
+			local sobra = if puestos[id] then k else k - 1
+			if sobra > 0 then
+				venta[id] = sobra
+				n += sobra
+				total += Economy.precioVenta(id) * sobra
+				if k >= Config.Fusion.cantidad and Economy.siguiente(id) then
+					fusionables += 1
+				end
+			end
+		end
+	end
+	return venta, n, total, fusionables
+end
+
+-- Animales de un bioma que faltan por descubrir.
+function Economy.faltan(indice: { [string]: boolean }, bioma: number): number
+	local n = 0
+	for _, a in Economy.PorBioma[bioma] do
+		n += if indice[a.id] then 0 else 1
+	end
+	return n
+end
+
+Economy.Cosmetico = {} :: { [string]: { [string]: any } }
+for tipo, lista_ in Config.Cosmeticos :: any do
+	Economy.Cosmetico[tipo] = {}
+	for _, x in lista_ do
+		Economy.Cosmetico[tipo][x.id] = x
+	end
+end
+
 return Economy

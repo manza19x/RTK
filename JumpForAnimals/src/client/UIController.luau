@@ -1,5 +1,6 @@
 --!strict
 -- Interfaz completa: dinero, altura, torre de biomas, animales, índice, tienda, renacer y ajustes.
+local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -10,6 +11,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
 local Economy = require(RS.Shared.Economy)
 local Format = require(RS.Shared.Format)
+local HeightMap = require(RS.Shared.HeightMap)
 local Remotes = require(RS.Shared.Remotes)
 local C = require(script.Parent.Componentes)
 local Jump = require(script.Parent.JumpController)
@@ -17,6 +19,10 @@ local World = require(script.Parent.WorldController)
 local Sonidos = require(script.Parent.Sonidos)
 local AnimalController = require(script.Parent.AnimalController)
 local DecorController = require(script.Parent.DecorController)
+local Calidad = require(script.Parent.Calidad)
+local Cine = require(script.Parent.CinematicController)
+local EventController = require(script.Parent.EventController)
+local SurfaceController = require(script.Parent.SurfaceController)
 local jugador = Players.LocalPlayer
 local UI = {}
 
@@ -31,6 +37,10 @@ local escalables: { any } = {}
 local et: { [string]: any } = {}
 local mostrado = 0
 local pestanaLogros = "logros"
+local pestanaEstilo = "estela"
+-- filtros del inventario. rareza/bioma 0 = todos; mut "" = todas, "no" = sin mutación
+local filtro = { texto = "", rareza = 0, bioma = 0, mut = "", favoritos = false, orden = "ingresos" }
+local topeTarjetas = 30
 
 -- Contenedor anclado a un borde de la pantalla, con su propia escala.
 local function grupo(nombre: string, tam: Vector2, pos: UDim2, ancla: Vector2): any
@@ -72,7 +82,39 @@ local function pedir(nombre: string, arg: any?)
 	end)
 end
 
+-- Ventana de confirmación. dibujar(marco) puede añadir una vista previa en los `alto` píxeles centrales.
+local dialogo: any = nil
+local function cerrarDialogo()
+	if dialogo then
+		dialogo:Destroy()
+		dialogo = nil
+	end
+end
+local function confirmar(titulo: string, texto: string, boton: string, color: Color3, f: () -> (), alto: number?, dibujar: ((any) -> ())?)
+	cerrarDialogo()
+	local extra = alto or 0
+	local d = C.crear("TextButton", { Name = "Confirmar", Text = "", AutoButtonColor = false, BackgroundColor3 = C.Tinta, BackgroundTransparency = 0.35, Size = ESC(1, 1), ZIndex = 12, Selectable = false }, gui)
+	dialogo = d
+	local m = C.marco(d, { Name = "Ventana", Size = OFF(500, 212 + extra), Position = ESC(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5) }, 22, 4)
+	C.degradado(m, C.Blanco, Color3.fromRGB(205, 196, 235))
+	C.crear("UIScale", { Scale = escala }, m)
+	C.texto(m, { Size = U2(1, -30, 0, 40), Position = OFF(15, 14), Text = titulo, TextSize = 29, TextColor3 = C.Amarillo })
+	if dibujar then
+		dibujar(C.crear("Frame", { Name = "Vista", BackgroundTransparency = 1, Size = U2(1, -30, 0, extra), Position = OFF(15, 58) }, m))
+	end
+	C.texto(m, { Size = U2(1, -40, 0, 70), Position = OFF(20, 58 + extra), Text = texto, TextSize = 19 })
+	local no = C.boton(m, { Name = "No", Size = OFF(210, 56), Position = OFF(30, 140 + extra) }, "Cancelar", C.Gris, cerrarDialogo)
+	C.boton(m, { Name = "Si", Size = OFF(210, 56), Position = OFF(260, 140 + extra) }, boton, color, function()
+		cerrarDialogo()
+		f()
+	end)
+	if UserInputService.GamepadEnabled then
+		GuiService.SelectedObject = no
+	end
+end
+
 function UI.abrir(nombre: string?)
+	cerrarDialogo()
 	if abierto then
 		paneles[abierto].marco.Visible = false
 	end
@@ -140,6 +182,160 @@ local function tarjeta(padre: any, id: string, orden: number, visible: boolean):
 	return f
 end
 
+local TILDES = { ["á"] = "a", ["é"] = "e", ["í"] = "i", ["ó"] = "o", ["ú"] = "u", ["ü"] = "u", ["Á"] = "a", ["É"] = "e", ["Í"] = "i", ["Ó"] = "o", ["Ú"] = "u" }
+local function llano(t: string): string
+	for a, b in TILDES do
+		t = string.gsub(t, a, b)
+	end
+	return string.lower(t)
+end
+
+function UI.pasa(id: string): boolean
+	local a, m = Economy.leer(id)
+	if not a then
+		return false
+	end
+	return (filtro.rareza == 0 or a.rareza == filtro.rareza)
+		and (filtro.bioma == 0 or a.bioma == filtro.bioma)
+		and (filtro.mut == "" or (filtro.mut == "no" and m == nil) or (m ~= nil and m.id == filtro.mut))
+		and (not filtro.favoritos or estado.favoritos[id] == true)
+		and (filtro.texto == "" or string.find(llano(Economy.nombre(id)), llano(filtro.texto), 1, true) ~= nil)
+end
+
+local function ordenar(l: { any })
+	table.sort(l, function(x, y)
+		local a, b = Economy.leer(x.id) :: any, Economy.leer(y.id) :: any
+		if filtro.orden == "rareza" and a.rareza ~= b.rareza then
+			return a.rareza > b.rareza
+		elseif filtro.orden == "nombre" and a.nombre ~= b.nombre then
+			return llano(a.nombre) < llano(b.nombre)
+		elseif x.v ~= y.v then
+			return x.v > y.v
+		end
+		return tostring(x.h or x.id) < tostring(y.h or y.id)
+	end)
+end
+
+-- Lista de opciones que se abre sobre el panel.
+local function elegir(c: any, titulo: string, opciones: { any }, actual: any, f: (any) -> ())
+	local viejo = c:FindFirstChild("Opciones")
+	if viejo then
+		viejo:Destroy()
+		return
+	end
+	local filas = math.ceil(#opciones / 3)
+	local m = C.marco(c, { Name = "Opciones", Size = OFF(500, 56 + filas * 54), Position = U2(0.5, -250, 0, 92), BackgroundColor3 = C.Tinta, ZIndex = 6 }, 18, 4)
+	C.texto(m, { Size = U2(1, 0, 0, 34), Position = OFF(0, 8), Text = titulo, TextSize = 22, TextColor3 = C.Amarillo })
+	for i, o in opciones do
+		C.boton(m, { Size = OFF(150, 46), Position = OFF(14 + (i - 1) % 3 * 160, 48 + math.floor((i - 1) / 3) * 54) }, o[2], if o[1] == actual then C.Verde else o[3] or C.Panel2, function()
+			m:Destroy()
+			f(o[1])
+			topeTarjetas = 30
+			paneles.Animales.pintar()
+		end)
+	end
+end
+
+local function mutNombre(id: string): string
+	return if id == "" then "todas" elseif id == "no" then "ninguna" else Economy.Mutacion[id].nombre
+end
+local ORDEN = { ingresos = "ingresos", rareza = "rareza", nombre = "nombre" }
+
+local function barraAnimales(c: any)
+	local b = C.crear("Frame", { Name = "Barra", BackgroundTransparency = 1, Size = U2(1, 0, 0, 90) }, c)
+	local caja = C.marco(b, { Size = OFF(236, 40), BackgroundColor3 = C.Tinta }, 12, 3)
+	local t = C.crear("TextBox", { Name = "Buscar", BackgroundTransparency = 1, Size = U2(1, -20, 1, 0), Position = OFF(10, 0), Font = C.Fuente, TextSize = 19, TextColor3 = C.Blanco, PlaceholderText = "Buscar animal...", PlaceholderColor3 = Color3.fromHex("a79fc6"), Text = filtro.texto, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left }, caja)
+	t:GetPropertyChangedSignal("Text"):Connect(function()
+		filtro.texto = string.sub(t.Text, 1, 30)
+		topeTarjetas = 30
+		paneles.Animales.pintar()
+	end)
+	C.boton(b, { Size = OFF(196, 42), Position = OFF(248, 0) }, "Poner los mejores", C.Azul, function()
+		pedir("mejores")
+	end)
+	C.boton(b, { Size = OFF(186, 42), Position = OFF(454, 0) }, "Vender repetidos", C.Verde, function()
+		-- misma cuenta que hará el servidor: se enseña antes de vender
+		local venta, n, total, fusionables = Economy.repetidos(estado)
+		if n == 0 then
+			UI.aviso("No hay repetidos sueltos que vender.", "mal")
+			return
+		end
+		local nombres = {}
+		for id, k in venta do
+			table.insert(nombres, k .. " " .. Economy.nombre(id))
+		end
+		table.sort(nombres)
+		local mas = #nombres - 4
+		confirmar("¿Vender " .. n .. (if n == 1 then " repetido?" else " repetidos?"), table.concat(nombres, ", ", 1, math.min(4, #nombres)) .. (if mas > 0 then " y " .. mas .. " más" else "") .. ".\n" .. (if fusionables > 0 then "¡Ojo! Con " .. fusionables .. " de ellos podrías fusionar. Resérvalos con las flechas." else "No toca favoritos ni reservados."), "Vender $" .. Format.corto(total), C.Verde, function()
+			pedir("repetidos")
+		end)
+	end)
+	et.fOrden = select(2, C.boton(b, { Size = OFF(182, 42), Position = OFF(650, 0) }, "", C.Panel2, function()
+		elegir(c, "Ordenar por", { { "ingresos", "Ingresos" }, { "rareza", "Rareza" }, { "nombre", "Nombre" } }, filtro.orden, function(x)
+			filtro.orden = x
+		end)
+	end))
+	et.fRareza = select(2, C.boton(b, { Size = OFF(196, 38), Position = OFF(0, 48) }, "", C.Panel2, function()
+		local o: { any } = { { 0, "Todas" } }
+		for i, r in Config.Rarezas do
+			table.insert(o, { i, r.nombre, r.color:Lerp(C.Tinta, 0.35) })
+		end
+		elegir(c, "Rareza", o, filtro.rareza, function(x)
+			filtro.rareza = x
+		end)
+	end))
+	et.fBioma = select(2, C.boton(b, { Size = OFF(226, 38), Position = OFF(206, 48) }, "", C.Panel2, function()
+		local o: { any } = { { 0, "Todos" } }
+		for i, B in Config.Biomas do
+			table.insert(o, { i, if i == 8 then "Secreta" else B.nombre, B.color:Lerp(C.Tinta, 0.35) })
+		end
+		elegir(c, "Bioma", o, filtro.bioma, function(x)
+			filtro.bioma = x
+		end)
+	end))
+	et.fMut = select(2, C.boton(b, { Size = OFF(206, 38), Position = OFF(442, 48) }, "", C.Panel2, function()
+		local o: { any } = { { "", "Todas" }, { "no", "Ninguna" } }
+		for _, m in Config.Mutaciones do
+			table.insert(o, { m.id, m.nombre, m.color:Lerp(C.Tinta, 0.35) })
+		end
+		elegir(c, "Mutación", o, filtro.mut, function(x)
+			filtro.mut = x
+		end)
+	end))
+	et.fFav = C.boton(b, { Size = OFF(174, 38), Position = OFF(658, 48) }, "Solo favoritos", C.Panel2, function()
+		filtro.favoritos = not filtro.favoritos
+		topeTarjetas = 30
+		paneles.Animales.pintar()
+	end)
+	for _, l in { et.fOrden, et.fRareza, et.fBioma, et.fMut, et.fFav.Cara.Texto } do
+		l.TextSize = 17
+	end
+end
+
+-- Botón pequeño con icono. Encendido = color, apagado = gris.
+local function boton3(padre: any, i: number, n: number, y: number, icono: string, on: boolean, color: Color3, f: () -> ())
+	local b = C.boton(padre, { Name = icono, Size = U2(1 / n, -8, 0, 38), Position = U2((i - 1) / n, 4, 0, y) }, "", if on then color else C.Gris, f)
+	C.icono(b.Cara, icono, 22, ESC(0.5, 0.5), Vector2.new(0.5, 0.5))
+end
+
+local function verFusion(id: string)
+	local sig = Economy.siguiente(id) :: string
+	local _, m = Economy.leer(sig)
+	assert(m, "sin mutación")
+	local mult = estado.multiplicador
+	confirmar("¿Fusionar " .. Config.Fusion.cantidad .. " iguales?", "Gastas " .. Config.Fusion.cantidad .. " " .. Economy.nombre(id) .. " y consigues 1 " .. Economy.nombre(sig) .. ", que ocupa un solo espacio en tu base.", "Fusionar", m.color:Lerp(C.Tinta, 0.2), function()
+		pedir("fusionar", id)
+	end, 190, function(v)
+		for k = 0, Config.Fusion.cantidad - 1 do
+			C.visor(v, id, { Size = OFF(92, 80), Position = OFF(4 + k % 2 * 92, math.floor(k / 2) * 80) })
+		end
+		C.icono(v, "salto", 48, OFF(224, 82), Vector2.new(0.5, 0.5)).Rotation = 90
+		C.visor(v, sig, { Size = OFF(196, 164), Position = OFF(264, 0) })
+		C.texto(v, { Size = OFF(190, 24), Position = OFF(0, 166), Text = "$" .. Format.corto(Economy.ingreso(id) * mult) .. "/s cada uno", TextSize = 17, TextColor3 = C.Verde })
+		C.texto(v, { Size = OFF(196, 24), Position = OFF(264, 166), Text = "$" .. Format.corto(Economy.ingreso(sig) * mult) .. "/s", TextSize = 22, TextColor3 = C.Verde })
+	end)
+end
+
 local function pintarAnimales(c: any)
 	local p = paneles.Animales
 	local ids = {}
@@ -149,77 +345,129 @@ local function pintarAnimales(c: any)
 	for h, id in estado.colocados do
 		table.insert(ids, h .. id)
 	end
+	for _, campo in { "favoritos", "reservas" } do
+		for id in estado[campo] do
+			table.insert(ids, campo .. id)
+		end
+	end
 	table.sort(ids)
-	local firma = table.concat(ids, ",") .. estado.espacios
+	local firma = table.concat({ table.concat(ids, ","), estado.espacios, estado.mascota, filtro.texto, filtro.rareza, filtro.bioma, filtro.mut, tostring(filtro.favoritos), filtro.orden, topeTarjetas, estado.multiplicador }, "|")
 	if firma == p.firma then
 		return
 	end
 	p.firma = firma
-	c:ClearAllChildren()
-	C.boton(c, { Size = OFF(220, 44) }, "Poner los mejores", C.Azul, function()
-		pedir("mejores")
-	end)
-	C.boton(c, { Size = OFF(220, 44), Position = OFF(232, 0) }, "Vender repetidos", C.Verde, function()
-		pedir("repetidos")
-	end)
-	local s = lista(c, { Size = U2(1, 0, 1, -54), Position = OFF(0, 54) })
+	-- la barra no se rehace: así no se pierde el foco al escribir en el buscador
+	if not c:FindFirstChild("Barra") then
+		barraAnimales(c)
+	end
+	et.fOrden.Text = "Orden: " .. ORDEN[filtro.orden]
+	et.fRareza.Text = "Rareza: " .. (if filtro.rareza == 0 then "todas" else Config.Rarezas[filtro.rareza].nombre)
+	et.fBioma.Text = "Bioma: " .. (if filtro.bioma == 0 then "todos" elseif filtro.bioma == 8 then "Secreta" else Config.Biomas[filtro.bioma].nombre)
+	et.fMut.Text = "Mutación: " .. mutNombre(filtro.mut)
+	C.pintar(et.fFav, if filtro.favoritos then C.Rosa else C.Panel2)
+	local vieja = c:FindFirstChild("Lista")
+	local bajada = vieja and vieja.CanvasPosition or Vector2.zero
+	if vieja then
+		vieja:Destroy()
+	end
+	local s = lista(c, { Name = "Lista", Size = U2(1, 0, 1, -96), Position = OFF(0, 96) })
 	C.crear("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, s)
+	local GRIS = Color3.fromHex("c9c0e6")
 	local function seccion(orden: number, titulo: string, alto: number, n: number): any
 		C.texto(s, { Size = U2(1, -12, 0, 26), Text = titulo, TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = orden })
-		local g = C.crear("Frame", { BackgroundTransparency = 1, Size = U2(1, -14, 0, math.ceil(n / 4) * (alto + 10) + 8), LayoutOrder = orden + 1 }, s)
-		C.crear("UIGridLayout", { CellSize = OFF(150, alto), CellPadding = OFF(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, g)
+		local g = C.crear("Frame", { BackgroundTransparency = 1, Size = U2(1, -14, 0, math.ceil(n / 5) * (alto + 10) + 8), LayoutOrder = orden + 2 }, s)
+		C.crear("UIGridLayout", { CellSize = OFF(152, alto), CellPadding = OFF(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, g)
 		C.crear("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) }, g)
 		return g
+	end
+	local function comunes(t: any, id: string, y: number, conReserva: boolean)
+		local n = if conReserva then 3 else 2
+		boton3(t, 1, n, y, "candado", estado.favoritos[id] == true, C.Rosa, function()
+			pedir("favorito", id)
+		end)
+		if conReserva then
+			boton3(t, 2, n, y, "fusion", estado.reservas[id] == true, Color3.fromHex("a640ff"), function()
+				pedir("reservar", id)
+			end)
+		end
+		boton3(t, n, n, y, "pata", estado.mascota == id, C.Azul, function()
+			pedir("mascota", id)
+		end)
 	end
 	local puestos, n = {}, 0
 	for h, id in estado.colocados do
 		n += 1
-		table.insert(puestos, { h = h, id = id, v = Economy.ingreso(id) })
+		if UI.pasa(id) then
+			table.insert(puestos, { h = h, id = id, v = Economy.ingreso(id) })
+		end
 	end
-	table.sort(puestos, function(a, b)
-		return if a.v == b.v then (tonumber(a.h) or 0) < (tonumber(b.h) or 0) else a.v > b.v
-	end)
-	local g = seccion(1, "En tu base (" .. n .. "/" .. estado.espacios .. ")", 226, #puestos)
+	ordenar(puestos)
+	local g = seccion(1, "En tu base (" .. n .. "/" .. estado.espacios .. ")", 264, #puestos)
 	for i, x in puestos do
 		local t = tarjeta(g, x.id, i, true)
 		C.texto(t, { Size = U2(1, 0, 0, 20), Position = OFF(0, 153), Text = "$" .. Format.corto(x.v * estado.multiplicador) .. "/s", TextSize = 17, TextColor3 = C.Verde })
-		C.boton(t, { Size = U2(1, -16, 0, 40), Position = OFF(8, 178) }, "Guardar", C.Gris, function()
+		C.boton(t, { Size = U2(1, -16, 0, 40), Position = OFF(8, 176) }, "Guardar", C.Azul, function()
 			pedir("guardar", x.h)
 		end)
+		comunes(t, x.id, 220, false)
 	end
 	local bolsa, total = {}, 0
 	for id, k in estado.mochila do
 		total += k
-		table.insert(bolsa, { id = id, n = k, v = Economy.ingreso(id) })
+		if UI.pasa(id) then
+			table.insert(bolsa, { id = id, n = k, v = Economy.ingreso(id) })
+		end
 	end
-	table.sort(bolsa, function(a, b)
-		return a.v > b.v
-	end)
-	local g2 = seccion(3, "Mochila (" .. total .. "/" .. Config.Base.mochilaMax .. ")   " .. Config.Fusion.cantidad .. " iguales se fusionan en una mutación", 266, #bolsa)
-	for i, x in bolsa do
+	ordenar(bolsa)
+	local muestra = math.min(#bolsa, topeTarjetas)
+	local g2 = seccion(5, "Mochila (" .. total .. "/" .. Config.Base.mochilaMax .. ")", 306, muestra)
+	C.texto(s, { Size = U2(1, -12, 0, 20), Text = "Candado: favorito, no se vende ni fusiona.  Flechas: reservado para fusionar.  Huella: te acompaña.", TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GRIS, LayoutOrder = 6 })
+	for i = 1, muestra do
+		local x = bolsa[i]
+		local fav = estado.favoritos[x.id] == true
 		local t = tarjeta(g2, x.id, i, true)
 		C.texto(t, { Size = OFF(50, 24), Position = U2(1, -54, 0, 4), Text = "x" .. x.n, TextSize = 20, ZIndex = 2 })
 		C.texto(t, { Size = U2(1, 0, 0, 20), Position = OFF(0, 153), Text = "$" .. Format.corto(x.v * estado.multiplicador) .. "/s", TextSize = 17, TextColor3 = C.Verde })
-		local _, l1 = C.boton(t, { Size = U2(0.5, -9, 0, 40), Position = OFF(6, 178) }, "Poner", C.Azul, function()
+		local _, l1 = C.boton(t, { Size = U2(0.5, -9, 0, 40), Position = OFF(6, 176) }, "Poner", C.Azul, function()
 			pedir("colocar", x.id)
 		end)
-		local _, l2 = C.boton(t, { Size = U2(0.5, -9, 0, 40), Position = U2(0.5, 3, 0, 178) }, "$" .. Format.corto(Economy.precioVenta(x.id)), C.Verde, function()
-			pedir("vender", x.id)
+		local precio = Format.corto(Economy.precioVenta(x.id))
+		local _, l2 = C.boton(t, { Size = U2(0.5, -9, 0, 40), Position = U2(0.5, 3, 0, 176) }, "$" .. precio, if fav then C.Gris else C.Verde, function()
+			if fav then
+				UI.aviso("Es favorito: quita el candado para venderlo.", "mal")
+				return
+			end
+			confirmar("¿Vender 1 " .. Economy.nombre(x.id) .. "?", "Te quedarán " .. x.n - 1 .. " en la mochila. No se puede deshacer.", "Vender $" .. precio, C.Verde, function()
+				pedir("vender", x.id)
+			end)
 		end)
 		l1.TextSize, l2.TextSize = 16, 15
 		local sig = Economy.siguiente(x.id)
 		local _, sm = Economy.leer(sig or x.id)
 		if sig and sm then
-			local puede = x.n >= Config.Fusion.cantidad
-			local _, l3 = C.boton(t, { Size = U2(1, -12, 0, 38), Position = OFF(6, 222) }, if puede then "Fusionar a " .. sm.nombre else x.n .. "/" .. Config.Fusion.cantidad .. " para " .. sm.nombre, if puede then sm.color else C.Gris, function()
-				pedir("fusionar", x.id)
+			local puede = x.n >= Config.Fusion.cantidad and not fav
+			local _, l3 = C.boton(t, { Size = U2(1, -12, 0, 38), Position = OFF(6, 220) }, if x.n >= Config.Fusion.cantidad then "Fusionar a " .. sm.nombre else x.n .. "/" .. Config.Fusion.cantidad .. " para " .. sm.nombre, if puede then sm.color:Lerp(C.Tinta, 0.2) else C.Gris, function()
+				if fav then
+					UI.aviso("Es favorito: quita el candado para fusionarlo.", "mal")
+				elseif puede then
+					verFusion(x.id)
+				else
+					UI.aviso("Necesitas " .. Config.Fusion.cantidad .. " iguales en la mochila.", "mal")
+				end
 			end)
 			l3.TextSize = 14
 		end
+		comunes(t, x.id, 262, true)
 	end
-	if total == 0 then
-		C.texto(s, { Size = U2(1, -12, 0, 40), Text = "Vacía. Los animales que no quepan en tu base irán aquí.", TextSize = 17, TextColor3 = Color3.fromHex("c9c0e6"), LayoutOrder = 5 })
+	if #bolsa > muestra then
+		C.boton(s, { Size = OFF(260, 46), LayoutOrder = 9 }, "Ver más (" .. #bolsa - muestra .. ")", C.Azul, function()
+			topeTarjetas += 30
+			paneles.Animales.pintar()
+		end)
+	elseif #bolsa == 0 then
+		C.texto(s, { Size = U2(1, -12, 0, 40), Text = if total == 0 then "Vacía. Los animales que no quepan en tu base irán aquí." else "Ningún animal de la mochila cumple los filtros.", TextSize = 17, TextColor3 = GRIS, LayoutOrder = 8 })
 	end
+	s.CanvasPosition = bajada
 end
 
 local function progreso(padre: any, props: any, parte: number, texto: string, color: Color3): any
@@ -244,7 +492,7 @@ local function pintarIndice(c: any)
 	end
 	paneles.Indice.firma = firma
 	c:ClearAllChildren()
-	progreso(c, { Size = U2(1, -270, 0, 32) }, total / 64, "Colección: " .. total .. "/64", C.Amarillo)
+	progreso(c, { Size = U2(1, -270, 0, 32) }, total / 64, "Colección: " .. total .. "/64" .. (if total < 64 then "   Faltan " .. 64 - total else ""), C.Amarillo)
 	local premio = Config.PremioBioma[pestana]
 	local lista8 = cuenta[pestana] == 8 and not reclamado
 	local _, lp = C.boton(c, { Size = OFF(258, 36), Position = U2(1, -258, 0, -2) }, if reclamado then "Premio reclamado" else "8/8: +" .. premio.estrellas .. " estrellas y título", if lista8 then C.Verde else C.Gris, function()
@@ -329,7 +577,13 @@ local function pintarRenacer(c: any)
 	progreso(c, { Size = U2(1, 0, 0, 36), Position = OFF(0, 130) }, estado.salto / pide, "Salto nivel " .. math.min(estado.salto, pide) .. "/" .. pide, C.Azul)
 	local listo = estado.salto >= pide
 	C.boton(c, { Size = OFF(260, 62), Position = U2(0.5, -130, 0, 184) }, if listo then "¡Renacer!" else "Te falta salto", if listo then Color3.fromHex("a640ff") else C.Gris, function()
-		pedir("renacer")
+		if not listo then
+			pedir("renacer") -- el servidor explica cuánto falta
+			return
+		end
+		confirmar("¿Seguro que quieres renacer?", "Pierdes $" .. Format.corto(dinero()) .. " y tus " .. estado.salto .. " niveles de salto.\nGanarás x" .. (1 + (r + 1) * Config.Rebirth.bonus) .. " de dinero para siempre.", "Renacer", Color3.fromHex("a640ff"), function()
+			pedir("renacer")
+		end)
 	end)
 end
 
@@ -498,12 +752,141 @@ local function pintarBase(c: any)
 	end
 end
 
-local AJUSTES = { { "sonido", "Sonidos" }, { "efectos", "Efectos y partículas" }, { "camara", "Movimiento de cámara" } }
+-- ---------- estilo: estelas, aterrizajes, skins, títulos y acompañante
+local ESTILOS = { { "estela", "Estelas" }, { "aterrizaje", "Aterrizaje" }, { "skin", "Base" }, { "titulos", "Títulos" }, { "mascota", "Acompañante" } }
+local NOMBRE_EVENTO = {}
+for _, e in Config.Eventos.lista do
+	NOMBRE_EVENTO[e.id] = e.nombre
+end
+
+local function muestraCosmetico(q: any, tipo: string, x: any)
+	local v = C.marco(q, { Size = U2(1, -24, 0, 62), Position = OFF(12, 40), BackgroundColor3 = C.Tinta }, 12)
+	if tipo == "estela" then
+		local b = C.marco(v, { Size = U2(1, -20, 0, 22), Position = U2(0, 10, 0.5, -11), BackgroundColor3 = C.Blanco }, 11)
+		C.crear("UIGradient", { Color = if x.arcoiris then ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromHex("ff4d6d")), ColorSequenceKeypoint.new(0.35, Color3.fromHex("ffd23f")), ColorSequenceKeypoint.new(0.65, Color3.fromHex("4dffc3")), ColorSequenceKeypoint.new(1, Color3.fromHex("9b6bff")) }) else ColorSequence.new(x.c1, x.c2) }, b)
+	elseif tipo == "aterrizaje" then
+		for i = 0, 6 do
+			local a = i / 7 * math.pi * 2
+			C.marco(v, { Size = OFF(12, 12), Position = U2(0.5, math.sin(a) * 34 - 6, 0.5, math.cos(a) * 20 - 6), BackgroundColor3 = x.color:Lerp(C.Blanco, i % 3 * 0.25), Rotation = i * 30 }, 3)
+		end
+	else
+		for i, h in x.tema or { "a8733c", "ffcf2e", "f3e2c0", "d9a35c", "46e070" } do
+			C.marco(v, { Size = U2(0.2, -6, 1, -16), Position = U2((i - 1) * 0.2, 3, 0, 8), BackgroundColor3 = Color3.fromHex(h) }, 6)
+		end
+	end
+end
+
+local function pintarEstilo(c: any)
+	local f = { pestanaEstilo, estado.estrellas, estado.mascota, estado.titulo }
+	for tipo, id in estado.puesto do
+		table.insert(f, tipo .. id)
+	end
+	local partes = {}
+	for k in estado.cosmeticos do
+		table.insert(partes, k)
+	end
+	for t in estado.titulos do
+		table.insert(partes, t)
+	end
+	if pestanaEstilo == "mascota" then
+		for id in estado.mochila do
+			table.insert(partes, id)
+		end
+		for _, id in estado.colocados do
+			table.insert(partes, id)
+		end
+	end
+	table.sort(partes)
+	table.sort(f, function(a, b)
+		return tostring(a) < tostring(b)
+	end)
+	local firma = table.concat(f, ",") .. "|" .. table.concat(partes, ",")
+	if firma == paneles.Estilo.firma then
+		return
+	end
+	paneles.Estilo.firma = firma
+	c:ClearAllChildren()
+	for i, x in ESTILOS do
+		local _, t = C.boton(c, { Size = OFF(126, 44), Position = OFF((i - 1) * 132, 0) }, x[2], if pestanaEstilo == x[1] then C.Amarillo:Lerp(C.Tinta, 0.2) else C.Panel2, function()
+			pestanaEstilo = x[1]
+			paneles.Estilo.pintar()
+		end)
+		t.TextSize = 17
+	end
+	C.icono3d(c, "estrella", 36, U2(1, -88, 0, 4))
+	C.texto(c, { Size = OFF(52, 40), Position = U2(1, -52, 0, 3), Text = tostring(estado.estrellas), TextSize = 24, TextColor3 = C.Amarillo, TextXAlignment = Enum.TextXAlignment.Left })
+	local s = lista(c, { Size = U2(1, 0, 1, -54), Position = OFF(0, 54) })
+	C.crear("UIGridLayout", { CellSize = OFF(174, if pestanaEstilo == "mascota" then 206 elseif pestanaEstilo == "titulos" then 116 else 164), CellPadding = OFF(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }, s)
+	C.crear("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) }, s)
+	if pestanaEstilo == "titulos" then
+		local n = 0
+		for t in estado.titulos do
+			n += 1
+			local puesto = estado.titulo == t
+			local q = C.marco(s, { Name = t, LayoutOrder = n, BackgroundColor3 = C.Panel2 }, 16)
+			C.borde(q, 3, if puesto then C.Verde else C.Gris)
+			C.degradado(C.texto(q, { Size = U2(1, -12, 0, 48), Position = OFF(6, 6), Text = t, TextSize = 20 }), Color3.fromHex("fff3a8"), Color3.fromHex("ff9b1a"))
+			C.boton(q, { Size = U2(1, -20, 0, 44), Position = OFF(10, 62) }, if puesto then "Quitar" else "Usar", if puesto then C.Rosa else C.Verde, function()
+				pedir("titulo", t)
+			end)
+		end
+		if n == 0 then
+			C.texto(s, { Text = "Se ganan con logros y biomas completos.", TextSize = 18 })
+		end
+	elseif pestanaEstilo == "mascota" then
+		local vistos, l = {}, {}
+		for _, id in estado.colocados do
+			vistos[id] = true
+		end
+		for id in estado.mochila do
+			vistos[id] = true
+		end
+		for id in vistos do
+			table.insert(l, { id = id, v = Economy.ingreso(id) })
+		end
+		table.sort(l, function(a, b)
+			return if a.v == b.v then a.id < b.id else a.v > b.v
+		end)
+		for i = 1, math.min(24, #l) do
+			local id = l[i].id
+			local puesto = estado.mascota == id
+			local t = tarjeta(s, id, i, true)
+			C.boton(t, { Size = U2(1, -16, 0, 42), Position = OFF(8, 156) }, if puesto then "Quitar" else "Que me siga", if puesto then C.Rosa else C.Verde, function()
+				pedir("mascota", id)
+			end)
+		end
+	else
+		for i, x in (Config.Cosmeticos :: any)[pestanaEstilo] do
+			local tiene = x.precio == 0 or estado.cosmeticos[pestanaEstilo .. ":" .. x.id] == true
+			local puesto = estado.puesto[pestanaEstilo] == x.id
+			local q = C.marco(s, { Name = x.id, LayoutOrder = i, BackgroundColor3 = if puesto then Color3.fromHex("2d4a3a") else C.Panel2 }, 16)
+			C.borde(q, 3, if puesto then C.Verde else C.Gris)
+			C.texto(q, { Size = U2(1, -12, 0, 30), Position = OFF(6, 6), Text = x.nombre, TextSize = 19 })
+			muestraCosmetico(q, pestanaEstilo, x)
+			local _, t = C.boton(q, { Size = U2(1, -20, 0, 46), Position = OFF(10, 110) }, if puesto then "Puesto" elseif tiene then "Usar" elseif x.evento then "Evento: " .. NOMBRE_EVENTO[x.evento] else x.precio .. " estrellas", if puesto then C.Gris elseif tiene then C.Azul elseif x.precio and estado.estrellas >= x.precio then C.Verde else C.Gris, function()
+				if not puesto then
+					pedir("cosmetico", { tipo = pestanaEstilo, id = x.id })
+				end
+			end)
+			t.TextSize = if x.evento and not tiene then 14 else 18
+		end
+	end
+end
+
+local CALIDADES = { { "auto", "Auto" }, { "baja", "Baja" }, { "media", "Media" }, { "alta", "Alta" } }
+local calidadVista = ""
+local AJUSTES = { { "sonido", "Sonidos" }, { "efectos", "Efectos y partículas" }, { "camara", "Movimiento de cámara" }, { "cine", "Presentación de animales raros" } }
 local function aplicarAjustes()
 	local a = estado.ajustes
 	Sonidos.activo = a.sonido
 	Jump.ajustes.efectos, Jump.ajustes.camara = a.efectos, a.camara
 	World.efectos, AnimalController.efectos, DecorController.efectos = a.efectos, a.efectos, a.efectos
+	SurfaceController.efectos, EventController.efectos, Cine.activo = a.efectos, a.efectos, a.cine
+	AnimalController.indice = estado.indice
+	if calidadVista ~= estado.calidad then
+		calidadVista = estado.calidad
+		Calidad.poner(estado.calidad)
+	end
 end
 
 local function pintarAjustes(c: any)
@@ -514,6 +897,13 @@ local function pintarAjustes(c: any)
 		C.texto(m, { Size = U2(1, -150, 1, 0), Position = OFF(18, 0), Text = x[2], TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left })
 		C.boton(m, { Size = OFF(104, 46), Position = U2(1, -114, 0, 8) }, if on then "Sí" else "No", if on then C.Verde else C.Gris, function()
 			pedir("ajuste", x[1])
+		end)
+	end
+	local m = C.marco(c, { Size = U2(1, 0, 0, 96), Position = OFF(0, #AJUSTES * 72), BackgroundColor3 = C.Panel2 }, 16)
+	C.texto(m, { Size = U2(1, -30, 0, 30), Position = OFF(18, 6), Text = "Calidad gráfica" .. (if estado.calidad == "auto" then " (ahora: " .. Calidad.nivel .. ")" else ""), TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left })
+	for i, x in CALIDADES do
+		C.boton(m, { Size = U2(0.25, -12, 0, 46), Position = U2((i - 1) * 0.25, 6, 0, 42) }, x[2], if estado.calidad == x[1] then C.Verde else C.Gris, function()
+			pedir("calidad", x[1])
 		end)
 	end
 end
@@ -532,6 +922,12 @@ local function construirHud()
 	et.estrellas = C.texto(e, { Size = U2(1, -44, 1, 0), Position = OFF(40, 0), TextSize = 23, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.Amarillo })
 	et.clima = C.marco(arriba, { Name = "Clima", Size = OFF(330, 28), Position = OFF(0, 66), BackgroundColor3 = C.Tinta, Visible = false }, 10, 3)
 	et.climaT = C.texto(et.clima, { Size = ESC(1, 1), TextSize = 16 })
+	-- evento especial: objetivo del equipo, tiempo y lo que llevas aportado
+	et.evento = C.marco(arriba, { Name = "Evento", Size = OFF(390, 80), Position = OFF(-30, 100), BackgroundColor3 = C.Tinta, BackgroundTransparency = 0.1, Visible = false }, 14)
+	et.eventoB = C.crear("UIStroke", { Thickness = 3, Color = C.Amarillo, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, et.evento)
+	et.eventoT = C.texto(et.evento, { Size = U2(1, -20, 0, 24), Position = OFF(10, 4), TextSize = 19 })
+	et.eventoO = C.texto(et.evento, { Size = U2(1, -20, 0, 18), Position = OFF(10, 28), TextSize = 15 })
+	et.eventoP = progreso(et.evento, { Size = U2(1, -24, 0, 22), Position = OFF(12, 51) }, 0.01, "", C.Verde)
 	et.dinero = C.texto(d, { Size = U2(1, -66, 0, 32), Position = OFF(58, 4), TextSize = 29, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.Amarillo })
 	et.ps = C.texto(d, { Size = U2(1, -66, 0, 18), Position = OFF(58, 35), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.Verde })
 
@@ -542,7 +938,7 @@ local function construirHud()
 		{ "Tienda", "tienda", C.Verde, "Tienda" }, { "Base", "casa", Color3.fromHex("ff9b1a"), "Mi base" },
 		{ "Misiones", "mision", Color3.fromHex("ff6a3d"), "Misiones" }, { "Logros", "logro", Color3.fromHex("e0a800"), "Logros" },
 		{ "Renacer", "renacer", MORADO, "Renacer" }, { "Ranking", "ranking", Color3.fromHex("22b8a8"), "Ranking" },
-		{ "Ajustes", "ajustes", C.Gris, "Ajustes" },
+		{ "Estilo", "estilo", Color3.fromHex("d9489f"), "Estilo" }, { "Ajustes", "ajustes", C.Gris, "Ajustes" },
 	}
 	local izq = grupo("Menu", Vector2.new(140, 380), U2(0, 12, 0.5, -34), Vector2.new(0, 0.5))
 	et.punto, et.menu, et.izq = {}, {}, izq
@@ -592,6 +988,13 @@ local function construirHud()
 	et.altura = C.texto(a, { Size = U2(1, -12, 0, 30), Position = OFF(6, 5), TextSize = 23 })
 	et.record = C.texto(a, { Size = U2(1, -12, 0, 20), Position = OFF(6, 38), TextSize = 15, TextColor3 = C.Amarillo })
 
+	-- cuántos animales te faltan en el bioma donde estás; al tocarlo abre el índice por ahí
+	et.faltan, et.faltanT = C.boton(der, { Name = "Faltan", Size = OFF(100, 58), Position = OFF(0, 76) }, "", C.Azul, function()
+		pestana = et.biomaAqui or 1
+		UI.abrir("Indice")
+	end)
+	et.faltanT.TextSize = 15
+
 	-- mejora de salto siempre a mano
 	local abajo = grupo("Abajo", Vector2.new(420, 74), U2(0.5, 0, 1, -12), Vector2.new(0.5, 1))
 	local s = C.marco(abajo, { Name = "Salto", Size = ESC(1, 1) }, 20, 4)
@@ -605,7 +1008,7 @@ local function construirHud()
 		pedir("salto", 10)
 	end)
 
-	avisos = grupo("Avisos", Vector2.new(440, 220), ESC(0.5, 0.17), Vector2.new(0.5, 0))
+	avisos = grupo("Avisos", Vector2.new(440, 220), ESC(0.5, 0.29), Vector2.new(0.5, 0))
 	avisos.ZIndex = 7
 	C.crear("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, avisos)
 	-- guía del tutorial
@@ -686,6 +1089,35 @@ local function cadaFotograma(dt: number)
 	local real = dinero()
 	mostrado = if math.abs(real - mostrado) < math.max(1, real * 0.001) then real else mostrado + (real - mostrado) * math.min(1, dt * 9)
 	escribir(et.dinero, "$" .. Format.corto(mostrado))
+	local aqui = HeightMap.biomaEn(Calidad.ojo().Y - 8)
+	et.biomaAqui = aqui
+	if estado then
+		local n = Economy.faltan(estado.indice, aqui)
+		escribir(et.faltanT, if n == 0 then "Bioma\ncompleto" else "Te faltan\n" .. n .. " aquí")
+		if et.faltanN ~= n then
+			et.faltanN = n
+			C.pintar(et.faltan, if n == 0 then C.Verde else C.Azul)
+		end
+	end
+	local ev = nil
+	for _, e in Config.Eventos.lista do
+		if e.id == workspace:GetAttribute("Evento") then
+			ev = e
+		end
+	end
+	et.evento.Visible = ev ~= nil
+	if ev then
+		local n, meta = (workspace:GetAttribute("EventoN") or 0) :: number, (workspace:GetAttribute("EventoMeta") or 1) :: number
+		local queda = math.max(0, math.ceil(((workspace:GetAttribute("EventoFin") or 0) :: number) - workspace:GetServerTimeNow()))
+		et.eventoB.Color = ev.color
+		et.eventoT.TextColor3 = ev.color:Lerp(C.Blanco, 0.25)
+		escribir(et.eventoT, ev.nombre .. "  " .. queda .. " s")
+		local mio = (jugador:GetAttribute("Aporte") or 0) :: number
+		escribir(et.eventoO, ev.objetivo .. (if mio >= Config.Eventos.minimo then "   (tú: " .. mio .. ")" else "   (tú: " .. mio .. "/" .. Config.Eventos.minimo .. ")"))
+		escribir(et.eventoP.Texto, "Equipo " .. n .. "/" .. meta)
+		et.eventoP.Barra.Visible = n > 0
+		et.eventoP.Barra.Size = ESC(math.clamp(n / meta, 0, 1), 1)
+	end
 	-- clima y estampida
 	local id, fin = workspace:GetAttribute("Clima"), workspace:GetAttribute("ClimaFin")
 	local est = workspace:GetAttribute("Estampida")
@@ -793,15 +1225,16 @@ function UI.iniciar()
 		UI.abrir(nil)
 	end)
 	construirHud()
-	panel("Animales", "Mis animales", C.Rosa, Vector2.new(704, 500), pintarAnimales)
+	panel("Animales", "Mis animales", C.Rosa, Vector2.new(864, 590), pintarAnimales)
 	panel("Indice", "Índice de animales", C.Azul, Vector2.new(740, 590), pintarIndice)
 	panel("Tienda", "Tienda", C.Verde, Vector2.new(640, 440), pintarTienda)
 	panel("Renacer", "Renacer", Color3.fromHex("a640ff"), Vector2.new(560, 336), pintarRenacer)
-	panel("Ajustes", "Ajustes", C.Gris, Vector2.new(500, 300), pintarAjustes)
+	panel("Ajustes", "Ajustes", C.Gris, Vector2.new(540, 478), pintarAjustes)
 	panel("Misiones", "Misiones diarias", Color3.fromHex("ff6a3d"), Vector2.new(660, 404), pintarMisiones)
 	panel("Logros", "Logros y títulos", Color3.fromHex("e0a800"), Vector2.new(700, 520), pintarLogros)
 	panel("Ranking", "Clasificación mundial", Color3.fromHex("22b8a8"), Vector2.new(820, 490), pintarRanking)
 	panel("Base", "Mi base", Color3.fromHex("ff9b1a"), Vector2.new(700, 440), pintarBase)
+	panel("Estilo", "Estilo", Color3.fromHex("d9489f"), Vector2.new(790, 520), pintarEstilo)
 	gui.Parent = jugador:WaitForChild("PlayerGui")
 
 	local cam = workspace.CurrentCamera
@@ -820,9 +1253,13 @@ function UI.iniciar()
 		for i, b in et.menu do
 			b.Position = OFF(4 + ((i - 1) % col) * 72, math.floor((i - 1) / col) * 76)
 		end
+		avisos.Position = ESC(0.5, if bajo then 0.32 else 0.29)
 		et.der.Position = U2(1, -14, if bajo then 0.38 else 0.44, 0)
 		for _, p in paneles do
 			p.marco.UIScale.Scale = escala
+		end
+		if dialogo then
+			dialogo.Ventana.UIScale.Scale = escala
 		end
 	end
 	cam:GetPropertyChangedSignal("ViewportSize"):Connect(escalar)
@@ -838,8 +1275,15 @@ function UI.iniciar()
 			local a, m = Economy.leer(x)
 			assert(a, "animal desconocido")
 			Sonidos.tocar("captura", 1 + a.rareza * 0.08)
-			esNuevo = esNuevo or m ~= nil
-			if esNuevo then
+			local estrena = esNuevo or m ~= nil
+			if estrena and Cine.merece(x) then
+				-- los más raros se presentan a lo grande; si un panel está abierto, se cierra
+				UI.abrir(nil)
+				hud.Visible = false
+				Cine.mostrar(x, gui, function()
+					hud.Visible = true
+				end)
+			elseif estrena then
 				UI.nuevo(x)
 			else
 				UI.aviso("Atrapaste " .. Economy.nombre(x))
@@ -851,6 +1295,20 @@ function UI.iniciar()
 	end
 	RunService.RenderStepped:Connect(cadaFotograma)
 	Jump.alRecord = UI.record
+	-- mostradores del lobby: el botón de cada uno abre su panel
+	local function conectar(p: Instance)
+		local pr = p:WaitForChild("ProximityPrompt") :: ProximityPrompt
+		pr.Triggered:Connect(function()
+			local nombre = p:GetAttribute("Panel")
+			if type(nombre) == "string" and paneles[nombre] and abierto ~= nombre then
+				UI.abrir(nombre)
+			end
+		end)
+	end
+	for _, p in CollectionService:GetTagged("Abrir") do
+		task.spawn(conectar, p)
+	end
+	CollectionService:GetInstanceAddedSignal("Abrir"):Connect(conectar)
 	-- lo que falta por cobrar, flotando sobre la placa de tu base
 	local bb = C.crear("BillboardGui", { Name = "PorCobrar", Size = OFF(240, 64), StudsOffsetWorldSpace = Vector3.new(0, 9.5, 0), MaxDistance = 130, LightInfluence = 0, ResetOnSpawn = false }, jugador:WaitForChild("PlayerGui"))
 	C.texto(bb, { Size = U2(1, 0, 0, 24), Text = "Pisa para cobrar", TextSize = 19 })
@@ -869,7 +1327,7 @@ function UI.iniciar()
 	local teclas: { { any } } = {
 		{ "Animales", Enum.KeyCode.One, Enum.KeyCode.DPadLeft }, { "Indice", Enum.KeyCode.Two, Enum.KeyCode.DPadRight },
 		{ "Tienda", Enum.KeyCode.Three, Enum.KeyCode.DPadUp }, { "Base", Enum.KeyCode.Four }, { "Misiones", Enum.KeyCode.Five, Enum.KeyCode.ButtonSelect },
-		{ "Logros", Enum.KeyCode.Six }, { "Renacer", Enum.KeyCode.Seven }, { "Ranking", Enum.KeyCode.Eight }, { "Ajustes", Enum.KeyCode.Nine },
+		{ "Logros", Enum.KeyCode.Six }, { "Renacer", Enum.KeyCode.Seven }, { "Ranking", Enum.KeyCode.Eight }, { "Ajustes", Enum.KeyCode.Nine }, { "Estilo", Enum.KeyCode.Zero },
 	}
 	for _, k in teclas do
 		ContextActionService:BindAction("Panel" .. k[1], function(_, fase)
@@ -889,7 +1347,12 @@ function UI.iniciar()
 	end, false, Enum.KeyCode.Q, Enum.KeyCode.DPadDown)
 	ContextActionService:BindAction("Cerrar", function(_, fase)
 		if fase == Enum.UserInputState.Begin and abierto then
-			UI.abrir(nil)
+			if dialogo then
+				cerrarDialogo()
+				GuiService.SelectedObject = paneles[abierto].marco.Cerrar
+			else
+				UI.abrir(nil)
+			end
 			return Enum.ContextActionResult.Sink
 		end
 		return Enum.ContextActionResult.Pass

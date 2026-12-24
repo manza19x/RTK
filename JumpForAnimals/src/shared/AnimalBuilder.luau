@@ -3,6 +3,7 @@
 -- Opcional: si existe ReplicatedStorage.AnimalesMesh/<id> con las mallas FBX importadas, usa una malla por grupo.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Economy = require(script.Parent.Economy)
+local Gestos = require(script.Parent.Gestos)
 local Builder = {}
 
 export type Vivo = {
@@ -178,6 +179,29 @@ end
 local sin, cos, max, abs = math.sin, math.cos, math.max, math.abs
 local PLANO = { Medusa = true, Manta = true, DragonCosmico = true, Quimera = true, Serafin = true, Cuervo = true, Tortuga = true, Ballena = true }
 
+type Gesto = { eje: string, amp: number, vel: number, forma: string }
+local gestos: { [string]: { [string]: { Gesto } } } = {}
+for id, lista in Gestos do
+	gestos[id] = {}
+	for _, texto in lista do
+		local g, eje, amp, vel, forma = string.match(texto, "^(%w+) (%a) ([%d%.]+) (%-?[%d%.]+) (%a)$")
+		assert(g and eje and forma, "gesto mal escrito: " .. id)
+		gestos[id][g] = gestos[id][g] or {}
+		table.insert(gestos[id][g], { eje = eje, amp = tonumber(amp) or 0, vel = tonumber(vel) or 1, forma = forma })
+	end
+end
+Builder.gestos = gestos
+
+local function gesto(g: Gesto, t: number): number
+	if g.forma == "s" then
+		return sin(t * g.vel) * g.amp
+	elseif g.forma == "p" then
+		-- solo en la cresta de una onda lenta: el gesto aparece cada pocos segundos
+		return max(0, sin(t * g.vel) - 0.55) / 0.45 * g.amp
+	end
+	return if sin(t * 0.9) > 0.35 then sin(t * g.vel * 2) * g.amp else 0
+end
+
 -- Devuelve la rotación (x, y, z) de un grupo en el instante k. Mismas animaciones que la página de muestra.
 local function giro(n: string, k: number, e: string, id: string): (number, number, number)
 	local S, C = sin(k), cos(k)
@@ -273,12 +297,27 @@ function Builder.animar(v: Vivo, t: number, partes: { BasePart }, cfs: { CFrame 
 	end
 	alto += abs(sin(t * 9 * a.ritmo ^ 0.5 + v.desfase)) * 0.035 * v.andando + max(0, sin(t * 6)) * 0.05 * v.atento * (if a.bioma < 5 then 1 else 0.2)
 	local base = v.origen * CFrame.new(0, alto * v.altura, 0)
+	local propios = gestos[a.id]
 	if e == "waddle" or e == "wobble" then
 		base *= CFrame.Angles(0, 0, sin(k) * 0.1)
 	end
 	for i, raiz in v.raices do
 		local n = v.nombres[i]
 		local x, y, z = giro(n, k, e, a.id)
+		local suyos = propios and propios[n]
+		if suyos then
+			local quieto = 1 - v.andando * 0.8 -- al caminar manda el paso
+			for _, g in suyos do
+				local d = gesto(g, t + v.desfase) * quieto
+				if g.eje == "x" then
+					x += d
+				elseif g.eje == "y" then
+					y += d
+				else
+					z += d
+				end
+			end
+		end
 		if v.andando > 0.01 then
 			local pata = string.sub(n, 1, 3) == "Leg"
 			if pata then -- paso en diagonal

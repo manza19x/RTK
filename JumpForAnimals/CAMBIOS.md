@@ -1,3 +1,52 @@
+# Cambios de la versión 3
+
+Copias anteriores: `export/JumpForAnimals_v2.rbxl` y `export/JumpForAnimals_v1_original.rbxl`.
+Se conservan los 8 biomas, los 8 animales por zona, alturas, precios, probabilidades, ingresos y ritmo de la partida.
+Partió del proyecto de la versión 2 de este repositorio, no de un archivo editado en Studio.
+
+## Qué hay de nuevo
+- **Animales:** lomo y cráneo redondeados, y según la especie pecho, cadera, vientre, muslos, sonrisa, orificios y párpados. Un gesto
+  propio para cada uno de los 64 (`src/shared/Gestos.luau`). Al acercarte saltan, dan una vuelta o reculan.
+- **Lobby:** plaza circular, fuente con tigre dorado, ocho caminos, tienda, probador, laboratorio de fusiones, campamento de
+  eventos, clasificaciones, señales 3D, setos y arboledas. Los mostradores abren los menús.
+- **Captura:** partículas por bioma, etiqueta "¡NUEVO!", presentación de 3,4 s para Mythic o mejores (también Rainbow y Galaxy)
+  al estrenarlos. Se salta tocando y se apaga en Ajustes. Contador de los que faltan en el bioma actual.
+- **Inventario:** buscador, filtros por rareza, bioma y mutación, orden, favoritos (no se venden ni fusionan), reservados
+  (no entran en "Vender repetidos"), confirmaciones y vista previa de la fusión.
+- **Estilo:** 7 estelas, 6 aterrizajes, 6 skins de base, títulos con brillo animado y animal acompañante. Solo cambian el aspecto.
+- **Eventos cooperativos** cada 8 a 11 minutos: meteoritos, eclipse, cristales, aurora y gigantes. Meta de equipo según los
+  jugadores conectados; cobra quien aporta 3 o más. Cada uno da estrellas, dinero y un cosmético exclusivo.
+- **Aspecto:** nubes con volumen, hierba y copas que se mecen, cascadas con espuma, luz propia por evento y líneas de velocidad.
+- **Calidad:** Auto, Baja, Media y Alta. Auto empieza en Media si la pantalla es táctil y baja sola si va por debajo de 40 FPS.
+
+## Optimización
+- El mapa pasa de 7.749 a 6.133 piezas. Los studs sueltos y la hierba los crea cada cliente, solo cerca (0, 150 o 300 piezas según calidad).
+- Los animales cercanos tienen más piezas que antes (5.215 entre los 64, antes 4.542). Los lejanos usan un modelo simple.
+
+## Datos guardados
+Misma clave (`perfil_v1_`). Las partidas de las versiones 1 y 2 cargan enteras y lo nuevo empieza con valores por defecto.
+
+## Probado
+Simulador propio de Roblox en Lune (`tests/probar.luau`), sobre el `.rbxl` entregado: **427 pruebas bien, 0 mal**. Lo nuevo:
+- Carga de una partida de la versión 2 y limpieza de datos falsos.
+- Favoritos y reservados protegidos; el total que se enseña es el que se vende.
+- Compra de cosméticos, los de evento no se compran, acompañante solo si es tuyo.
+- Los cinco eventos de principio a fin: a distancia no cuenta, pagan una vez, sin meta no hay premio, y el cliente limpia lo dibujado.
+- 64 gestos distintos que mueven partes que existen.
+- La presentación devuelve la cámara; en calidad Baja no hay studs, hierba ni sombras.
+- Economía (`tests/simulacion.luau`): mismo ritmo que la versión 2, unos 201 min hasta la Dimensión Secreta sin renacer.
+- Selene: 0 errores y 0 avisos. Pantallas, lobby y eventos revisados en imágenes.
+
+## Falta comprobar en Roblox Studio
+Nada de esto se ha abierto todavía en Roblox.
+- FPS reales en celular y tableta, y que Auto baje de calidad cuando toca.
+- Luz, sombras, partículas, transparencias y texturas de studs.
+- Tacto del salto, escribir en el buscador con teclado de pantalla y uso con mando.
+- Eventos, estelas y acompañantes con varios jugadores de verdad.
+- Guardado real y clasificaciones: necesitan el juego publicado.
+
+---
+
 # Cambios de la versión 2
 
 Copia del original: `export/JumpForAnimals_v1_original.rbxl`.

@@ -27,7 +27,7 @@ local function palmera(p: Poner, x: number, z: number, h: number, giro: number)
 	end
 	for i = 0, 5 do
 		local a = giro + i * pi / 3
-		p(V(1.4, 0.4, 5), V(x + 1.6 + sin(a) * 2.2, h + 0.4, z + cos(a) * 2.2), if i % 2 == 0 then "3fae4a" else "2f8f3f", { rot = A(0, a, 0) * A(0.35, 0, 0) })
+		p(V(1.4, 0.4, 5), V(x + 1.6 + sin(a) * 2.2, h + 0.4, z + cos(a) * 2.2), if i % 2 == 0 then "3fae4a" else "2f8f3f", { rot = A(0, a, 0) * A(0.35, 0, 0), sub = { tipo = "Viento", id = x .. "," .. z, base = V(x + 1.6, h, z) } })
 	end
 	p(V(0.9, 0.9, 0.9), V(x + 1.8, h - 0.5, z + 0.6), "7a4a2a")
 end
@@ -46,10 +46,8 @@ local function columna(p: Poner, x: number, z: number, h: number, c: string, bor
 end
 
 local function cascada(p: Poner, x: number, z: number, ancho: number, h: number, agua: string)
-	p(V(ancho, h, 0.8), V(x, h / 2, z), agua, { transp = 0.25 })
-	for i = -1, 1 do
-		p(V(ancho * 0.12, h, 0.4), V(x + i * ancho * 0.3, h / 2, z - 0.5), "ffffff", { transp = 0.15 })
-	end
+	-- la espuma que baja la anima el cliente
+	p(V(ancho, h, 0.8), V(x, h / 2, z), agua, { transp = 0.25, sub = { tipo = "Agua", id = x, base = V(x, 0, z - 0.6), alto = h, ancho = ancho } })
 	for i = -2, 2 do
 		p(V(1.6, 1.1, 1.6), V(x + i * ancho * 0.22, 0.5, z - 1.4 - (i % 2)), "ffffff", { transp = 0.1, rot = A(0, i, 0) })
 	end
@@ -179,17 +177,18 @@ end
 function M.arbol(p: Poner, x: number, z: number, v: number, b: number)
 	if b == 1 and v == 1 then -- roble
 		p(V(1.6, 6, 1.6), V(x, 3, z), "7a4a2a")
-		p(V(7, 3.4, 7), V(x, 7, z), "4fae3a")
-		p(V(5.2, 3, 5.4), V(x + 0.7, 9.6, z - 0.5), "7ad14a")
-		p(V(3, 2, 3), V(x - 0.4, 11.8, z), "a4e86a")
-		p(V(3, 2.6, 3), V(x - 3.6, 6.2, z + 1.4), "5fbc42")
+		local s = { tipo = "Viento", id = x .. "," .. z, base = V(x, 5, z) }
+		p(V(7, 3.4, 7), V(x, 7, z), "4fae3a", { sub = s })
+		p(V(5.2, 3, 5.4), V(x + 0.7, 9.6, z - 0.5), "7ad14a", { sub = s })
+		p(V(3, 2, 3), V(x - 0.4, 11.8, z), "a4e86a", { sub = s })
+		p(V(3, 2.6, 3), V(x - 3.6, 6.2, z + 1.4), "5fbc42", { sub = s })
 		for i = 0, 2 do
-			p(V(0.9, 0.9, 0.9), V(x + (i - 1) * 2.2, 5.6 + i * 0.7, z - 3.6), "ff4d5e")
+			p(V(0.9, 0.9, 0.9), V(x + (i - 1) * 2.2, 5.6 + i * 0.7, z - 3.6), "ff4d5e", { sub = s })
 		end
 	elseif b == 1 then -- pino
 		p(V(1.4, 4, 1.4), V(x, 2, z), "6b4526")
 		for i = 0, 4 do
-			p(V(7 - i * 1.4, 1.9, 7 - i * 1.4), V(x, 4.4 + i * 1.9, z), if i % 2 == 0 then "2f8f4a" else "3da65a", { rot = A(0, i * 0.4, 0) })
+			p(V(7 - i * 1.4, 1.9, 7 - i * 1.4), V(x, 4.4 + i * 1.9, z), if i % 2 == 0 then "2f8f4a" else "3da65a", { rot = A(0, i * 0.4, 0), sub = { tipo = "Viento", id = x .. "," .. z, base = V(x, 3, z) } })
 		end
 	else -- jungla: alto con lianas
 		local h = 13 + v * 2
@@ -197,12 +196,13 @@ function M.arbol(p: Poner, x: number, z: number, v: number, b: number)
 		for i = 0, 3 do
 			p(V(1, 1.4, 3), V(x + sin(i * 1.6) * 1.3, 0.7, z + cos(i * 1.6) * 1.3), "5b4026", { rot = A(0, i * 1.6, 0) })
 		end
-		p(V(11, 2.4, 11), V(x, h + 0.6, z), "1f7a44")
-		p(V(8, 2.2, 8), V(x + 1, h + 2.8, z - 1), "2fa35a", { rot = A(0, 0.5, 0) })
-		p(V(4.5, 1.8, 4.5), V(x, h + 4.6, z), "49c878")
+		local s = { tipo = "Viento", id = x .. "," .. z, base = V(x, h * 0.7, z) }
+		p(V(11, 2.4, 11), V(x, h + 0.6, z), "1f7a44", { sub = s })
+		p(V(8, 2.2, 8), V(x + 1, h + 2.8, z - 1), "2fa35a", { rot = A(0, 0.5, 0), sub = s })
+		p(V(4.5, 1.8, 4.5), V(x, h + 4.6, z), "49c878", { sub = s })
 		for i = 0, 4 do
 			local a, l = i * 1.3 + v, 4 + (i % 3) * 2
-			p(V(0.4, l, 0.4), V(x + sin(a) * 4.6, h - l / 2, z + cos(a) * 4.6), if i % 2 == 0 then "49c878" else "2fa35a")
+			p(V(0.4, l, 0.4), V(x + sin(a) * 4.6, h - l / 2, z + cos(a) * 4.6), if i % 2 == 0 then "49c878" else "2fa35a", { sub = s })
 		end
 	end
 end
@@ -819,6 +819,174 @@ function M.detalle(p: Poner, b: number, x: number, z: number, v: number)
 			p(V(3.4, 5.6, 1.2), V(x, 3.6, z), "cdb6ff", { rot = A(0, v, 0.08) })
 			p(V(0.4, 5, 1.3), V(x, 3.6, z), "2ffff0", { neon = true, rot = A(0, v, 0.5) })
 		end
+	end
+end
+
+-- ============================================================ LOBBY
+-- Fuente central: tres pisos de agua y, arriba, un animal dorado de verdad (el mismo modelo del juego).
+function M.fuenteCentral(padre: Instance, estatua: Model)
+	local p = Kit.obra(padre, "FuenteCentral", CF(), 1)
+	disco(p, 13, 0.8, V(0, 0.9, 0), "ffffff", { solido = true })
+	disco(p, 12, 2.2, V(0, 1.6, 0), "c9d6ee", { solido = true })
+	disco(p, 11, 0.5, V(0, 2.6, 0), "45c8f5", { transp = 0.12 })
+	disco(p, 6.2, 3.4, V(0, 3.4, 0), "ffffff", { solido = true })
+	disco(p, 5.6, 0.5, V(0, 5.1, 0), "45c8f5", { transp = 0.12 })
+	disco(p, 3.4, 5, V(0, 6.4, 0), "ffd45a", { solido = true })
+	disco(p, 4, 0.8, V(0, 9.2, 0), "ffffff")
+	for i = 0, 7 do
+		local a = i * pi / 4
+		local r = A(0, a, 0)
+		p(V(3, 2.6, 0.7), r * V(0, 4, -6.6), "7fe0ff", { transp = 0.2, rot = r })
+		p(V(1.8, 1.8, 1.8), r * V(0, 3.6, -12), "ffd45a", { rot = r })
+		local chorro = p(V(0.8, 0.8, 0.8), r * V(0, 4.6, -12), "ffffff", { rot = r * A(-0.75, 0, 0), transp = 0.4 })
+		if i % 2 == 0 then
+			Kit.chispas(chorro, "7fe0ff", 14, 13, 0.7)
+		end
+	end
+	estatua.Name = "EstatuaDorada"
+	estatua.Parent = padre
+end
+
+local function toldo(p: Poner, ancho: number, y: number, z: number, c1: string, c2: string)
+	local n = 7
+	for i = 0, n - 1 do
+		local x = (i - (n - 1) / 2) * ancho / n
+		p(V(ancho / n, 0.7, 6), V(x, y, z), if i % 2 == 0 then c1 else c2, { rot = A(-0.38, 0, 0) })
+		p(V(ancho / n, 1.4, 0.5), V(x, y - 1.7, z - 2.8), if i % 2 == 0 then c1 else c2)
+	end
+end
+
+local function rotulo(p: Poner, texto: string, ancho: number, y: number, z: number, c: string)
+	p(V(ancho + 1.4, 5.4, 0.7), V(0, y, z + 0.3), "ffcf2e")
+	local t = p(V(ancho, 4.2, 0.8), V(0, y, z), c)
+	Kit.texto(t, texto)
+end
+
+-- Tienda de mejoras: mostrador con botas de salto y monedas. El botón abre el mismo panel de siempre.
+function M.tienda(padre: Instance, cf: CFrame, k: number): (BasePart, BasePart)
+	local p = Kit.obra(padre, "TiendaMejoras", cf, k)
+	p(V(28, 1, 20), V(0, 0.5, 0), "e8d3b0", { solido = true })
+	p(V(24, 12, 9), V(0, 7, 5), "fff3dc", { solido = true })
+	for _, x in { -11.6, -4, 4, 11.6 } do
+		p(V(1.1, 12.4, 0.8), V(x, 7, 0.4), "b5673a")
+	end
+	for i = 0, 3 do
+		p(V(26 - i * 4, 1.8, 11), V(0, 13.8 + i * 1.7, 5), if i % 2 == 0 then "38a4ff" else "2b86d6")
+	end
+	toldo(p, 24, 10.4, -2.4, "ff4f7d", "ffffff")
+	rotulo(p, "MEJORAS", 15, 17, -1, "1f57ad")
+	local mostrador = p(V(18, 3.4, 2.6), V(0, 2.7, -3.6), "a8733c", { solido = true })
+	p(V(19, 0.6, 3.4), V(0, 4.6, -3.6), "d9a35c")
+	for i, x in { -6, 0, 6 } do -- botas de salto en vitrina
+		local c = ({ "46e070", "38a4ff", "a640ff" })[i]
+		p(V(1.8, 1.5, 1.2), V(x, 5.8, -3.4), c)
+		p(V(1.8, 1, 2.2), V(x, 5.4, -4), c)
+		p(V(2, 0.4, 2.4), V(x, 5, -4), "ffffff")
+		p(V(0.6, 1.8, 0.3), V(x, 8.2, -3.4), c, { neon = true })
+	end
+	for i = 0, 2 do
+		p(V(2.6, 2.4 + i, 2.6), V(-11.4 + (i % 2) * 22.6, 2.2 + i * 0.4, -6 + i), "c98f52", { rot = A(0, i * 0.5, 0) })
+	end
+	-- probador de estilo, al lado
+	p(V(9, 1, 9), V(20, 0.5, -1), "ffc4dc", { solido = true })
+	p(V(8, 10, 1), V(20, 6, 2.6), "ff8fc0", { solido = true })
+	local espejo = p(V(5.4, 8, 0.5), V(20, 5.6, 1.9), "d6f3ff")
+	espejo.Reflectance = 0.35
+	p(V(6.6, 0.8, 0.9), V(20, 10, 1.8), "ffcf2e")
+	local t = p(V(8, 2.6, 0.8), V(20, 12.6, 2.4), "a640ff")
+	Kit.texto(t, "ESTILO")
+	return mostrador, espejo
+end
+
+-- Laboratorio de fusiones: cuatro cápsulas alimentan una esfera central.
+function M.laboratorio(padre: Instance, cf: CFrame, k: number): BasePart
+	local p = Kit.obra(padre, "Laboratorio", cf, k)
+	disco(p, 15, 1, V(0, 0.5, 0), "3a3f66", { solido = true })
+	disco(p, 13.6, 0.4, V(0, 1.1, 0), "565d8f")
+	disco(p, 5, 1.4, V(0, 1.6, 0), "b9c2f2", { solido = true })
+	local cols = { "ffc62e", "7fe9ff", "ff6fd0", "9b6bff" }
+	for i = 1, 4 do
+		local a = (i - 0.5) * pi / 2
+		local r = A(0, a, 0)
+		disco(p, 2.4, 1.2, r * V(0, 1.6, -10), "b9c2f2")
+		disco(p, 2, 6, r * V(0, 5, -10), cols[i], { transp = 0.45 })
+		disco(p, 2.4, 1, r * V(0, 8.4, -10), "b9c2f2")
+		p(V(1.4, 1.4, 1.4), r * V(0, 5, -10), cols[i], { neon = true, rot = A(0.6, a, 0) })
+		p(V(0.8, 0.8, 5.4), r * V(0, 1.7, -6.2), cols[i], { neon = true, rot = r }) -- tubo
+	end
+	local nucleo = p(V(4.6, 4.6, 4.6), V(0, 7, 0), "ffffff", { neon = true, bola = true })
+	Kit.chispas(nucleo, "9b6bff", 12, 6, 0.8)
+	local q, anillos = Kit.obra(padre, "AnillosFusion", cf * CF(V(0, 7, 0) * k), k)
+	for i = 0, 11 do
+		local a = i / 12 * pi * 2
+		q(V(2.2, 0.6, 0.9), V(sin(a) * 4.2, 0, cos(a) * 4.2), cols[i % 4 + 1], { rot = A(0, a, 0) })
+	end
+	Kit.animar(anillos, "Gira", { Eje = V(0.3, 1, 0).Unit, Vel = 1.4, Centro = cf * CF(V(0, 7, 0) * k) })
+	for _, x in { -8, 8 } do
+		p(V(1.2, 15, 1.2), V(x, 8, 7), "565d8f")
+	end
+	p(V(19, 5.4, 0.8), V(0, 17, 7), "ffcf2e")
+	Kit.texto(p(V(17.6, 4.2, 1), V(0, 17, 6.8), "6a2fc0"), "FUSIONES")
+	local consola = p(V(6, 3, 2), V(0, 2.4, -7.2), "565d8f", { solido = true, rot = A(0.2, 0, 0) })
+	p(V(5, 1.6, 0.4), V(0, 3.4, -8.1), "38e1ff", { neon = true, rot = A(0.5, 0, 0) })
+	return consola
+end
+
+-- Campamento de eventos: gong, banderas y tablón con el evento en curso (lo escribe el cliente).
+function M.campamento(padre: Instance, cf: CFrame, k: number)
+	local p = Kit.obra(padre, "Campamento", cf, k)
+	disco(p, 14, 0.7, V(0, 0.35, 0), "d9b98a", { solido = true })
+	for _, x in { -7, 7 } do
+		p(V(1.4, 13, 1.4), V(x, 6.8, 4), "7a4a2a")
+		p(V(2, 1, 2), V(x, 13.6, 4), "ffcf2e")
+	end
+	p(V(17, 1.4, 1.6), V(0, 12.4, 4), "8f5f30")
+	local t = p(V(13, 8, 0.6), V(0, 7.4, 4), "1b1433", { nombre = "TablonEvento" })
+	t:AddTag("TablonEvento")
+	p(V(14.2, 9.2, 0.4), V(0, 7.4, 4.3), "ff4f7d")
+	for i = 0, 5 do -- hoguera
+		p(V(0.9, 0.9, 4.4), V(0, 0.9, -5), "6b4526", { rot = A(0, i * pi / 6, 0) })
+	end
+	local fuego = p(V(1.8, 2.8, 1.8), V(0, 2.2, -5), "ff8c2e", { neon = true, rot = A(0, 0.8, 0) })
+	Kit.chispas(fuego, "ff7a14", 10, 5, 1)
+	for i = 0, 4 do -- troncos para sentarse
+		local a = -1.5 + i * 0.75
+		p(V(4.6, 1.5, 1.5), V(sin(a) * 9, 1.2, -5 - cos(a) * 6), "8f5f30", { rot = A(0, a, 0) })
+	end
+	for i, x in { -11, 11 } do -- tiendas de campaña
+		local c = if i == 1 then "ff6a3d" else "38a4ff"
+		p(V(5.4, 0.5, 7), V(x - 1.7, 3, 3), c, { rot = A(0, 0, 0.95) })
+		p(V(5.4, 0.5, 7), V(x + 1.7, 3, 3), "ffffff", { rot = A(0, 0, -0.95) })
+	end
+end
+
+-- Señal de madera con flecha y texto por las dos caras.
+function M.senal(padre: Instance, cf: CFrame, texto: string, c: string, lado: number)
+	local p = Kit.obra(padre, "Senal", cf, 1)
+	p(V(1, 8, 1), V(0, 4, 0), "7a4a2a")
+	p(V(1.6, 0.7, 1.6), V(0, 8.2, 0), "ffcf2e")
+	local t = p(V(8, 2.4, 0.7), V(lado * 1.6, 6.4, 0), c)
+	p(V(1.7, 1.7, 0.66), V(lado * 5.6, 6.4, 0), c, { rot = A(0, 0, pi / 4) })
+	Kit.texto(t, texto, nil, Enum.NormalId.Front)
+	Kit.texto(t, texto, nil, Enum.NormalId.Back)
+end
+
+-- Jardinera redonda y banco para la plaza.
+function M.jardinera(padre: Instance, cf: CFrame, i: number)
+	local p = Kit.obra(padre, "Jardinera", cf, 1)
+	disco(p, 3.4, 1.6, V(0, 0.8, 0), "c9d6ee", { solido = true })
+	disco(p, 2.9, 0.4, V(0, 1.6, 0), "7a4a2a")
+	local cols = { "ff5d8f", "ffd23f", "b388ff", "ffffff" }
+	local s = { tipo = "Viento", id = 1, base = V(0, 1.6, 0) }
+	p(V(3.4, 2.4, 3.4), V(0, 2.8, 0), "4fae3a", { sub = s })
+	for j = 0, 4 do
+		local a = j * 1.26
+		p(V(0.9, 0.9, 0.9), V(sin(a) * 1.7, 3 + (j % 2), cos(a) * 1.7), cols[(i + j) % 4 + 1], { sub = s })
+	end
+	p(V(6, 0.6, 1.8), V(0, 1.9, -5), "a8733c", { solido = true })
+	p(V(6, 1.6, 0.5), V(0, 3, -4.3), "8f5f30")
+	for _, x in { -2.3, 2.3 } do
+		p(V(0.7, 1.6, 1.6), V(x, 0.8, -5), "5d6a86")
 	end
 end
 

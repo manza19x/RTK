@@ -2,6 +2,7 @@
 -- Bases personales en la Pradera: pedestales, cobro, cartel del dueño, aspecto por nivel y decoraciones.
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
+local Economy = require(RS.Shared.Economy)
 local Kit = require(script.Parent.Kit)
 local BaseService = {}
 
@@ -24,8 +25,7 @@ local function huecoPos(i: number): Vector3
 end
 
 -- ---------- aspecto que cambia con el nivel de la base
-local function construirNivel(par: Parcela, n: number): Instance
-	local t = TEMAS[n]
+local function construirNivel(par: Parcela, n: number, t: { string }): Instance
 	local f, L = Config.Bases.ancho, Config.Bases.fondo
 	local p, m = Kit.obra(par.modelo, "Nivel" .. n, par.cf, 1)
 	-- suelo a cuadros con borde de luz
@@ -235,7 +235,7 @@ function BaseService.iniciar(padre: Instance)
 			end
 		end
 		cartel(par)
-		par.nivel = construirNivel(par, 1)
+		par.nivel = construirNivel(par, 1, TEMAS[1])
 		cobro.Touched:Connect(function(t: BasePart)
 			local d = par.dueno
 			if d and d.Character and t:IsDescendantOf(d.Character) then
@@ -307,12 +307,16 @@ function BaseService.refrescar(jugador: Player, p: any)
 	if not par then
 		return
 	end
-	local tema = TEMAS[p.nivelBase]
-	if par.modelo:GetAttribute("Nivel") ~= p.nivelBase then
+	-- la skin cambia los colores; las torres, columnas y adornos siguen dependiendo del nivel
+	local skin = Economy.Cosmetico.skin[p.puesto.skin]
+	local tema: { string } = skin and skin.tema or TEMAS[p.nivelBase]
+	local aspecto = p.nivelBase .. p.puesto.skin
+	if par.modelo:GetAttribute("Aspecto") ~= aspecto then
+		par.modelo:SetAttribute("Aspecto", aspecto)
 		if par.nivel then
 			par.nivel:Destroy()
 		end
-		par.nivel = construirNivel(par, p.nivelBase)
+		par.nivel = construirNivel(par, p.nivelBase, tema)
 		par.modelo:SetAttribute("Nivel", p.nivelBase)
 	end
 	for _, luz in par.luces do
@@ -364,8 +368,9 @@ function BaseService.liberar(jugador: Player)
 		par.nivel:Destroy()
 	end
 	par.huecos, par.decor, par.dueno = {}, {}, nil
-	par.nivel = construirNivel(par, 1)
+	par.nivel = construirNivel(par, 1, TEMAS[1])
 	par.modelo:SetAttribute("Nivel", 1)
+	par.modelo:SetAttribute("Aspecto", nil)
 	par.modelo:SetAttribute("Dueno", nil)
 	par.modelo:SetAttribute("Nombre", nil)
 	actualizarCartel(par, "")

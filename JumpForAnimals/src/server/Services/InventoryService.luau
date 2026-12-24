@@ -112,7 +112,7 @@ end
 
 -- Solo se vende lo que está en la mochila.
 function InventoryService.vender(p: any, id: string): number
-	if not InventoryService.quitarDeMochila(p, id) then
+	if p.favoritos[id] or not InventoryService.quitarDeMochila(p, id) then
 		return 0
 	end
 	local v = Economy.precioVenta(id)
@@ -120,17 +120,12 @@ function InventoryService.vender(p: any, id: string): number
 	return v
 end
 
--- Vende los repetidos de la mochila: deja uno de cada animal, contando los colocados.
+-- Vende solo lo que Economy.repetidos marca como sobrante.
 function InventoryService.venderRepetidos(p: any): (number, number)
-	local puestos = {}
-	for _, id in p.colocados do
-		puestos[id] = true
-	end
-	local n, total = 0, 0
-	for id, k in table.clone(p.mochila) do
-		for _ = 1, if puestos[id] then k else k - 1 do
-			total += InventoryService.vender(p, id)
-			n += 1
+	local venta, n, total = Economy.repetidos(p)
+	for id, k in venta do
+		for _ = 1, k do
+			InventoryService.vender(p, id)
 		end
 	end
 	return n, total
@@ -143,6 +138,9 @@ function InventoryService.fusionar(p: any, id: string): (boolean, string?)
 		return false, "Galaxy es la mutación más alta."
 	end
 	local k = Config.Fusion.cantidad
+	if p.favoritos[id] then
+		return false, "Está bloqueado como favorito."
+	end
 	if (p.mochila[id] or 0) < k then
 		return false, "Necesitas " .. k .. " iguales en la mochila."
 	end
@@ -152,6 +150,28 @@ function InventoryService.fusionar(p: any, id: string): (boolean, string?)
 	p.mochila[nueva] = (p.mochila[nueva] or 0) + 1
 	p.fusiones += 1
 	return true, "¡Conseguiste " .. Economy.nombre(nueva) .. "!"
+end
+
+-- Un favorito no se puede vender ni fusionar. Una reserva solo lo protege de "vender repetidos".
+function InventoryService.marcar(p: any, campo: string, id: string): boolean
+	if p[campo][id] then
+		p[campo][id] = nil
+	else
+		p[campo][id] = true
+	end
+	return true
+end
+
+function InventoryService.tiene(p: any, id: string): boolean
+	if (p.mochila[id] or 0) > 0 then
+		return true
+	end
+	for _, x in p.colocados do
+		if x == id then
+			return true
+		end
+	end
+	return false
 end
 
 return InventoryService

@@ -8,6 +8,8 @@ local Debris = game:GetService("Debris")
 local RS = game:GetService("ReplicatedStorage")
 local Config = require(RS.Shared.Config)
 local HeightMap = require(RS.Shared.HeightMap)
+local Economy = require(RS.Shared.Economy)
+local Calidad = require(script.Parent.Calidad)
 local Sonidos = require(script.Parent.Sonidos)
 local jugador = Players.LocalPlayer
 local Jump = {}
@@ -82,6 +84,83 @@ local function onda(pos: Vector3, color: Color3, radio: number)
 	Debris:AddItem(p, 0.6)
 end
 
+-- Colores de la estela elegida por un jugador. La clásica usa el brillo del bioma.
+function Jump.colores(j: Player, y: number, t: number): (Color3, Color3)
+	local x = Economy.Cosmetico.estela[(j:GetAttribute("estela") or "clasica") :: string]
+	if not x or x.bioma then
+		return Config.Biomas[HeightMap.biomaEn(y)].brillo, Color3.new(1, 1, 1)
+	elseif x.arcoiris then
+		return Color3.fromHSV(t * 0.5 % 1, 0.75, 1), Color3.fromHSV((t * 0.5 + 0.35) % 1, 0.75, 1)
+	end
+	return x.c1, x.c2
+end
+
+-- Efecto de aterrizaje. f = fuerza de la caída, de 0 a 1.
+local TROZO: { [string]: { any } } = { -- ancho, alto, cuánto sube, giro
+	flores = { 1.3, 0.35, 7, 3 }, trueno = { 0.5, 9, 0, 0 }, corazones = { 1.1, 1.1, 10, 0.8 }, cristales = { 0.9, 4.5, 3, 0.5 }, gigante = { 2.2, 1.8, 8, 4 },
+}
+function Jump.aterrizar(pos: Vector3, id: string, f: number)
+	if not Jump.ajustes.efectos then
+		return
+	end
+	local x = Economy.Cosmetico.aterrizaje[id] or Economy.Cosmetico.aterrizaje.onda
+	onda(pos, x.color, 6 + f * 12)
+	if id == "gigante" then
+		task.delay(0.12, onda, pos, Color3.new(1, 1, 1), 12 + f * 18)
+	end
+	local d = TROZO[id]
+	if not d then
+		return
+	end
+	local n = math.ceil((8 + f * 8) * Calidad.v.particulas)
+	for i = 1, n do
+		local a = i / n * math.pi * 2 + i % 2 * 0.3
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(d[1], d[2], d[1])
+		p.Color = x.color:Lerp(Color3.new(1, 1, 1), (i % 3) * 0.25)
+		p.Material = if id == "gigante" or id == "flores" then Enum.Material.Plastic else Enum.Material.Neon
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.CFrame = CFrame.new(pos + Vector3.new(math.sin(a) * 2, d[2] / 2, math.cos(a) * 2)) * CFrame.Angles(0, a, 0)
+		p.Parent = workspace
+		local r = 5 + f * 9
+		TweenService:Create(p, TweenInfo.new(0.55 + f * 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(pos + Vector3.new(math.sin(a) * r, d[2] / 2 + d[3] * f * (0.6 + i % 3 * 0.3), math.cos(a) * r)) * CFrame.Angles(d[4], a, d[4]),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(p, 1)
+	end
+end
+
+-- Líneas de velocidad: barras finas alrededor de la cámara que pasan en sentido contrario al salto.
+local lineas: { Part } = {}
+local function velocidad(v: number, t: number)
+	local n = if Jump.ajustes.efectos and math.abs(v) > 150 then math.floor(18 * Calidad.v.particulas) else 0
+	if n == 0 and #lineas == 0 then
+		return
+	end
+	while #lineas < n do
+		local p = Instance.new("Part")
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = Enum.Material.Neon
+		p.Color = Color3.new(1, 1, 1)
+		p.Parent = workspace
+		table.insert(lineas, p)
+	end
+	local ojo = workspace.CurrentCamera.CFrame.Position
+	local fuerza = math.clamp((math.abs(v) - 150) / 500, 0, 1)
+	for i, p in lineas do
+		if i > n then
+			p.Transparency = 1
+		else
+			local a, r = i * 2.4, 13 + i % 4 * 4
+			local k = (i * 0.37 - t * 2.6 * math.sign(v)) % 1 - 0.5
+			p.Size = Vector3.new(0.1, 5 + fuerza * 14, 0.1)
+			p.Transparency = 0.8 - fuerza * 0.3 + math.abs(k) * 0.4
+			p.CFrame = CFrame.new(ojo + Vector3.new(math.sin(a) * r, k * 70, math.cos(a) * r))
+		end
+	end
+end
+
 local function preparar(c: Model)
 	local hum = c:WaitForChild("Humanoid") :: Humanoid
 	local raiz = c:WaitForChild("HumanoidRootPart") :: BasePart
@@ -152,7 +231,7 @@ local function preparar(c: Model)
 			if f > 0.25 then
 				Sonidos.tocar("caer", 1.3 - f * 0.5)
 				sacudida = f
-				onda(raiz.Position - Vector3.new(0, PIES - 0.3, 0), Color3.new(1, 1, 1), 6 + f * 12)
+				Jump.aterrizar(raiz.Position - Vector3.new(0, PIES - 0.3, 0), (jugador:GetAttribute("aterrizaje") or "onda") :: string, f)
 				if Jump.ajustes.efectos then
 					polvo:Emit(math.floor(15 + f * 45))
 				end
@@ -200,9 +279,11 @@ local function preparar(c: Model)
 		Jump.altura = math.max(0, HeightMap.aMarcador(y))
 		local v = math.abs(raiz.AssemblyLinearVelocity.Y)
 		local brillo = Config.Biomas[HeightMap.biomaEn(y)].brillo
-		estela.Color = ColorSequence.new(brillo)
+		local c1, c2 = Jump.colores(jugador, y, os.clock())
+		estela.Color = ColorSequence.new(c1, c2)
 		estela.Enabled = Jump.ajustes.efectos and v > 90
-		estela2.Color = ColorSequence.new(Color3.new(1, 1, 1), brillo)
+		estela2.Color = ColorSequence.new(c2, c1)
+		velocidad(raiz.AssemblyLinearVelocity.Y, os.clock())
 		estela2.Enabled = Jump.ajustes.efectos and v > 260
 		cam.FieldOfView += ((if Jump.ajustes.camara then 70 + math.min(30, v / 24) else 70) - cam.FieldOfView) * math.min(1, dt * 4)
 		sacudida = math.max(0, sacudida - dt * 2.6)

@@ -19,7 +19,7 @@ SpawnService.vivos = vivos
 SpawnService.estampida = 0 -- bioma con estampida activa, 0 = ninguna
 
 local function aparecer(punto: any): BasePart
-	local a = Economy.elegir(punto.bioma, azar:NextNumber(), punto.suerte + WeatherService.suerte())
+	local a = Economy.elegir(punto.bioma, azar:NextNumber(), punto.suerte + WeatherService.suerte() + (if workspace:GetAttribute("Evento") == "eclipse" then 0.7 else 0))
 	if SpawnService.estampida == punto.bioma and a.rareza < Config.Estampida.rarezaMin then
 		-- reparte entre las rarezas altas con sus propios pesos
 		local r = Config.Estampida.rarezaMin

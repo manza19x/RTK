@@ -11,6 +11,7 @@ local Config = require(RS.Shared.Config)
 local Format = require(RS.Shared.Format)
 local HeightMap = require(RS.Shared.HeightMap)
 local C = require(script.Parent.Componentes)
+local Calidad = require(script.Parent.Calidad)
 local World = { efectos = true }
 local jugador = Players.LocalPlayer
 World.alCambiar = function(_b: number) end
@@ -25,6 +26,15 @@ local AMBIENTE = {
 	{ luz = 18.1, bri = 1.7, exp = 0.12, den = 0.34, haze = 2.4, sat = 0.22, con = 0.16, blo = 0.9, vel = 8, amb = 0.4 },
 	{ luz = 0, bri = 1.6, exp = 0.3, den = 0.14, haze = 0.4, sat = 0.26, con = 0.14, blo = 1, vel = 0.6, amb = 0.46 },
 	{ luz = 0.5, bri = 1.5, exp = 0.34, den = 0.28, haze = 1.4, sat = 0.3, con = 0.18, blo = 1.1, vel = 4, amb = 0.44 },
+}
+
+-- Cada evento especial cambia la luz de todo el mapa: brillo, exposición y tinte.
+local LUZ_EVENTO: { [string]: { bri: number, exp: number, tinte: Color3, fuerza: number, hora: number? } } = {
+	meteoritos = { bri = 0.75, exp = -0.05, tinte = Color3.fromHex("ff9b5a"), fuerza = 0.35 },
+	eclipse = { bri = 0.3, exp = -0.12, tinte = Color3.fromHex("ffb86a"), fuerza = 0.4 },
+	cristales = { bri = 0.9, exp = 0.02, tinte = Color3.fromHex("9fefff"), fuerza = 0.35 },
+	aurora = { bri = 0.45, exp = 0.02, tinte = Color3.fromHex("8dffd8"), fuerza = 0.35 },
+	gigantes = { bri = 0.85, exp = 0, tinte = Color3.fromHex("ffc0c0"), fuerza = 0.25 },
 }
 
 local function crear(clase: string, padre: Instance): any
@@ -74,7 +84,7 @@ local function titulos()
 				if not g then
 					g = C.crear("BillboardGui", { Name = "Titulo", Size = UDim2.fromOffset(260, 30), StudsOffsetWorldSpace = Vector3.new(0, 3, 0), MaxDistance = 90, LightInfluence = 0, Adornee = cabeza }, cabeza)
 					local l = C.texto(g, { Name = "T", Size = UDim2.fromScale(1, 1), TextSize = 22 })
-					C.degradado(l, Color3.fromHex("fff3a8"), Color3.fromHex("ff9b1a"))
+					C.crear("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromHex("ff9b1a")), ColorSequenceKeypoint.new(0.5, Color3.fromHex("fffbe0")), ColorSequenceKeypoint.new(1, Color3.fromHex("ff9b1a")) }) }, l)
 				end
 				if g.T.Text ~= t then
 					g.T.Text = t
@@ -82,6 +92,31 @@ local function titulos()
 			elseif g then
 				g:Destroy()
 			end
+		end
+	end
+end
+
+-- Tablón del campamento: evento en curso o lista de los que pueden salir.
+local function tablon()
+	for _, b in CollectionService:GetTagged("TablonEvento") do
+		local g: any = b:FindFirstChildOfClass("SurfaceGui")
+		if not g then
+			g = C.crear("SurfaceGui", { Face = Enum.NormalId.Front, CanvasSize = Vector2.new(780, 480), LightInfluence = 0 }, b)
+			C.texto(g, { Name = "T", Size = UDim2.new(1, -30, 0, 110), Position = UDim2.fromOffset(15, 20), TextSize = 66, TextColor3 = C.Amarillo })
+			C.texto(g, { Name = "D", Size = UDim2.new(1, -40, 1, -160), Position = UDim2.fromOffset(20, 140), TextSize = 42 })
+		end
+		local titulo, detalle = "Eventos especiales", "Sale uno cada 8 a 11 minutos.\n¡Únete con los demás para superarlo!"
+		for _, e in Config.Eventos.lista do
+			if e.id == workspace:GetAttribute("Evento") then
+				titulo = e.nombre
+				detalle = e.objetivo .. "\nEquipo: " .. tostring(workspace:GetAttribute("EventoN") or 0) .. "/" .. tostring(workspace:GetAttribute("EventoMeta") or 0) .. "\nPremio: " .. e.estrellas .. " estrellas"
+			end
+		end
+		if g.T.Text ~= titulo then
+			g.T.Text = titulo
+		end
+		if g.D.Text ~= detalle then
+			g.D.Text = detalle
 		end
 	end
 end
@@ -129,6 +164,7 @@ function World.iniciar()
 	C.marco(g, { Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0.5, -7, 0, 54), Rotation = 45, BackgroundColor3 = C.Amarillo }, 3, 2)
 
 	local actual, ultimaY, cuenta = 0, -1e9, 0
+	local evento, mezclaEv, vistoCalidad = nil :: any, 0, -1 -- mezclaEv: de 0 a 1, para que la luz del evento entre y salga suave
 	local tinte = Color3.new(1, 1, 1)
 	local function mezclar(y: number)
 		-- entre dos biomas se mezclan sus ambientes según la altura
@@ -162,15 +198,59 @@ function World.iniciar()
 		bloom.Intensity = m("blo")
 		color.Saturation, color.Contrast = m("sat"), m("con")
 		color.TintColor = Color3.new(1, 1, 1):Lerp(cielo, 0.07):Lerp(tinte, 0.12)
+		if evento then
+			Lighting.Brightness *= 1 + (evento.bri - 1) * mezclaEv
+			Lighting.ExposureCompensation += evento.exp * mezclaEv
+			local sombra = 1 + (evento.bri - 1) * 0.55 * mezclaEv
+			local am, om = Lighting.Ambient, Lighting.OutdoorAmbient
+			Lighting.Ambient = Color3.new(am.R * sombra, am.G * sombra, am.B * sombra)
+			Lighting.OutdoorAmbient = Color3.new(om.R * sombra, om.G * sombra, om.B * sombra)
+			atm.Color = atm.Color:Lerp(evento.tinte:Lerp(Color3.new(), 1 - evento.bri), 0.5 * mezclaEv)
+			color.TintColor = color.TintColor:Lerp(evento.tinte, evento.fuerza * mezclaEv)
+		end
 		polvo.Color = ColorSequence.new(brillo, Color3.new(1, 1, 1))
 		local v = m("vel")
 		polvo.Speed = NumberRange.new(math.abs(v) * 0.6, math.abs(v) + 0.5)
 		polvo.EmissionDirection = if v < 0 then Enum.NormalId.Bottom else Enum.NormalId.Top
 	end
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt)
 		cuenta += 1
-		local pos = workspace.CurrentCamera.CFrame.Position
+		local id = workspace:GetAttribute("Evento") :: string?
+		local quiere = id and LUZ_EVENTO[id]
+		if quiere and (evento == nil or evento == quiere) then
+			evento = quiere
+			if mezclaEv < 1 then
+				mezclaEv = math.min(1, mezclaEv + dt / 2.5)
+				ultimaY = -1e9
+			end
+		elseif evento then
+			mezclaEv = math.max(0, mezclaEv - dt / 2.5)
+			ultimaY = -1e9
+			if mezclaEv == 0 then
+				evento = nil
+			end
+		end
+		if vistoCalidad ~= Calidad.cambios then
+			vistoCalidad = Calidad.cambios
+			bloom.Enabled = Calidad.nivel ~= "baja"
+			rayos.Enabled = Calidad.nivel == "alta"
+			polvo.Rate = 26 * Calidad.v.particulas
+			lluvia.Rate = 120 * Calidad.v.particulas
+		end
+		if cuenta % 2 == 0 then
+			-- los títulos brillan con un reflejo que los recorre
+			local paso = os.clock() * 0.7 % 1 * 2.4 - 1.2
+			for _, j in Players:GetPlayers() do
+				local cabeza = j.Character and j.Character:FindFirstChild("Head")
+				local rotulo: any = cabeza and cabeza:FindFirstChild("Titulo")
+				local brillo = rotulo and rotulo.T:FindFirstChildOfClass("UIGradient")
+				if brillo then
+					brillo.Offset = Vector2.new(paso, 0)
+				end
+			end
+		end
+		local pos = Calidad.ojo()
 		caja.CFrame = CFrame.new(pos)
 		if cuenta % 3 == 0 and math.abs(pos.Y - ultimaY) > 0.5 then
 			ultimaY = pos.Y
@@ -191,6 +271,7 @@ function World.iniciar()
 		tableros(datos.Value)
 		while true do
 			titulos()
+			tablon()
 			polvo.Enabled = World.efectos
 			-- clima
 			local id = workspace:GetAttribute("Clima")

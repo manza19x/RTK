@@ -20,6 +20,8 @@ local MissionService = require(S.MissionService)
 local AchievementService = require(S.AchievementService)
 local WeatherService = require(S.WeatherService)
 local LeaderboardService = require(S.LeaderboardService)
+local CosmeticService = require(S.CosmeticService)
+local EventService = require(S.EventService)
 
 local function dinero(j: Player, p: any)
 	j:SetAttribute("Dinero", p.dinero)
@@ -36,6 +38,8 @@ local function publicar(j: Player)
 	BaseService.refrescar(j, p)
 	BaseService.actualizarCartel(j, "$" .. Format.corto(EconomyService.porSegundo(p)) .. "/s")
 	j:SetAttribute("PorSegundo", EconomyService.porSegundo(p))
+	CosmeticService.revisar(p)
+	CosmeticService.publicar(j, p)
 	j:SetAttribute("Titulo", p.titulo)
 	j:SetAttribute("Record", p.record)
 	local ls = j:FindFirstChild("leaderstats") :: any
@@ -51,9 +55,11 @@ local function publicar(j: Player)
 		colocados = p.colocados, indice = p.indice, ajustes = p.ajustes, capturas = p.capturas, multiplicador = Economy.multiplicador(p) * WeatherService.ingreso(),
 		estrellas = p.estrellas, mutantes = p.mutantes, fusiones = p.fusiones, completadas = p.completadas, tutorial = p.tutorial,
 		logros = p.logros, titulos = p.titulos, titulo = p.titulo, biomas = p.biomas, decor = p.decor, misiones = p.misiones, record = p.record,
+		favoritos = p.favoritos, reservas = p.reservas, cosmeticos = p.cosmeticos, puesto = p.puesto, mascota = p.mascota, calidad = p.calidad, eventos = p.eventos,
 	})
 end
 AnimalService.alCambiar = publicar
+EventService.alPremiar = publicar
 
 -- Suma avance de misión y avisa si se completa.
 local function mision(j: Player, p: any, id: string, n: number)
@@ -88,6 +94,9 @@ AnimalService.alCapturar = function(j: Player, clave: string)
 		mision(j, p, "clima", 1)
 	end
 	tutorial(p, 0)
+	if EventService.actual and EventService.actual.id == "eclipse" then
+		EventService.sumar(j, 1)
+	end
 end
 
 JumpService.alSubir = function(j: Player, studs: number)
@@ -219,6 +228,31 @@ function Acciones.decorar(_, p, id)
 	end
 	return AchievementService.decorar(p, id)
 end
+function Acciones.favorito(_, p, id)
+	return Economy.leer(id) ~= nil and InventoryService.marcar(p, "favoritos", id)
+end
+function Acciones.reservar(_, p, id)
+	return Economy.leer(id) ~= nil and InventoryService.marcar(p, "reservas", id)
+end
+function Acciones.cosmetico(_, p, x)
+	if type(x) ~= "table" then
+		return false
+	end
+	return CosmeticService.usar(p, x.tipo, x.id)
+end
+function Acciones.mascota(_, p, clave)
+	if type(clave) ~= "string" then
+		return false
+	end
+	return CosmeticService.mascota(p, clave)
+end
+function Acciones.calidad(_, p, c)
+	if c ~= "auto" and not (type(c) == "string" and (Config.Calidad :: any)[c]) then
+		return false
+	end
+	p.calidad = c
+	return true
+end
 function Acciones.saltarTutorial(_, p)
 	p.tutorial = 4
 	return true
@@ -311,6 +345,7 @@ SpawnService.iniciar(BiomeService.Puntos)
 JumpService.iniciar()
 WeatherService.iniciar()
 LeaderboardService.iniciar()
+EventService.iniciar()
 
 Players.PlayerAdded:Connect(entrar)
 for _, j in Players:GetPlayers() do
@@ -320,6 +355,7 @@ Players.PlayerRemoving:Connect(function(j)
 	task.spawn(LeaderboardService.subir, j)
 	BaseService.liberar(j)
 	JumpService.olvidar(j)
+	EventService.olvidar(j)
 	fichas[j], ultimoCobro[j] = nil, nil
 	DataService.soltar(j)
 end)

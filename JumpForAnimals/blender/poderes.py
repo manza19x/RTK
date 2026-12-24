@@ -39,8 +39,104 @@ def adorable(a):
         a.b("Head", (w * .8, h * .3, .1), (x + (w * .35 if x > 0 else -w * .35), y - h * .82, z - .02), "#ff8fa8")
 
 
+def tono(c, k):
+    """k > 0 aclara, k < 0 oscurece."""
+    c = c.lstrip("#")
+    c = "".join(x * 2 for x in c) if len(c) == 3 else c
+    v = [int(c[i:i + 2], 16) for i in (0, 2, 4)]
+    v = [x + (255 - x) * k if k > 0 else x * (1 + k) for x in v]
+    return "#%02x%02x%02x" % tuple(int(max(0, min(255, x))) for x in v)
+
+
+# cuerpos que ya son orgánicos o no tienen patas de mamífero: no se les añade musculatura
+SIN_MUSLO = set("PavoReal Tucan Rana Mono Gorila Escorpion Escarabajo Cangrejo Aguila Fenix Cuervo Colibri Murcielago Polilla Buitre BuhoNival "
+                "Pinguino Alien Hamster Minotauro DragonCosmico Gato Conejo Esfinge Foca Morsa Narval Ajolote Salamandra Cocodrilo Tortuga Hidra Armadillo".split())
+SIN_REDONDEO = set("Tortuga Escarabajo Caracol Medusa Armadillo Esfinge Serpiente Ciempies".split())
+
+
+def anatomia(a):
+    """Convierte cajas en volúmenes: lomo y cráneo redondeados, pecho, cadera, vientre, muslos, corvejones,
+    hocico con orificios y boca, dedos y orejas con interior."""
+    P = a.parts
+    cuerpo, cab = mayor(a, "Body"), mayor(a, "Head")
+
+    def redondear(p, g, cabeza=False):
+        w, h, l = p["size"]
+        x, y, z = p["pos"]
+        rot, c = p["rot"], p["col"]
+        # sección octogonal: una pieza ancha y baja más otra estrecha y alta
+        p["size"] = (w, h * .8, l if cabeza else l * .96)
+        a.b(g, (w * .8, h * 1.03, l * (.94 if cabeza else .9)), (x, y, z), c, rot)
+        if not cabeza:
+            a.b(g, (w * .86, h * .72, l * 1.06), (x, y, z), c, rot)
+
+    if a.id not in SIN_REDONDEO:
+        if cuerpo and min(cuerpo["size"]) > 1.2 and cuerpo["g"] == "Body":
+            w, h, l = cuerpo["size"]
+            x, y, z = cuerpo["pos"]
+            c, rot = cuerpo["col"], cuerpo["rot"]
+            redondear(cuerpo, "Body")
+            if a.id not in SIN_MUSLO and "LegBL" in a.pivots and a.id != "Golem":
+                # pecho adelantado, cadera ancha y vientre claro
+                a.b("Body", (w * .9, h * .78, l * .2), (x, y + h * .04, z - l * .5), tono(c, .06), (rot[0] - 8, 0, 0))
+                a.b("Body", (w * 1.07, h * .62, l * .3), (x, y - h * .02, z + l * .3), c, rot)
+                a.b("Body", (w * 1.05, h * .56, l * .24), (x, y + h * .02, z - l * .3), c, rot)
+                a.b("Body", (w * .7, h * .16, l * .8), (x, y - h * .5, z), tono(c, .32), rot)
+        if cab and min(cab["size"]) > 1:
+            w, h, l = cab["size"]
+            x, y, z = cab["pos"]
+            c, rot = cab["col"], cab["rot"]
+            redondear(cab, "Head", True)
+            a.b("Head", (w * 1.07, h * .4, l * .62), (x, y - h * .16, z + l * .06), c, rot)       # mejillas
+            a.b("Head", (w * .6, h * .5, l * .3), (x, y - h * .1, z + l * .5), tono(c, -.08), rot)  # nuca
+
+    # patas: muslo, caña y corvejón en vez de un palo
+    if a.id not in SIN_MUSLO:
+        for g in ("LegFL", "LegFR", "LegBL", "LegBR"):
+            ps = [p for p in P if p["g"] == g and p["kind"] == "box" and not p["neon"]]
+            if not ps:
+                continue
+            q = max(ps, key=lambda p: p["size"][1])
+            w, h, l = q["size"]
+            x, y, z = q["pos"]
+            if h < .9 or max(map(abs, q["rot"])) > 5:
+                continue
+            atras, c = g[3] == "B", q["col"]
+            lado = 1 if x > 0 else -1
+            top = y + h / 2
+            q["size"], q["pos"] = (w * .82, h * .62, l * .8), (x, y - h * .19, z + (l * .16 if atras else 0))
+            a.b(g, (w * 1.12, h * .56, l * (1.5 if atras else 1.2)), (x + lado * w * .04, top - h * .22, z - (l * .04 if atras else 0)), c, (10 if atras else -4, 0, 0))
+            a.b(g, (w * .9, h * .2, l * .98), (x, y - h * .12, z + (l * .1 if atras else -.02)), tono(c, -.06))
+
+    # hocico: orificios, comisura y brillo de la nariz
+    if cab and a.biome <= 4 and a.id not in ("Esfinge", "Buitre", "Tucan", "Pinguino", "BuhoNival", "PavoReal", "Escorpion", "Escarabajo", "Narval", "Gorila", "Rana"):
+        frente = cab["pos"][2] - cab["size"][2] / 2
+        hoc = [p for p in P if p["g"] == "Head" and p["kind"] == "box" and not p["neon"] and not p["ojo"] and abs(p["pos"][0]) < .06
+               and p["pos"][2] - p["size"][2] / 2 < frente - .1 and .5 < p["size"][0] < cab["size"][0] and p["size"][1] < cab["size"][1] * .75 and p["pos"][1] < cab["pos"][1] + .2]
+        if hoc:
+            q = max(hoc, key=lambda p: p["size"][0] * p["size"][1])
+            w, h, l = q["size"]
+            x, y, z = q["pos"]
+            fz = min(p["pos"][2] - p["size"][2] / 2 for p in hoc)
+            zz = z - l / 2
+            q["size"] = (w, h * .84, l)
+            a.b("Head", (w * .8, h * 1.06, l * .92), (x, y, z), q["col"], q["rot"])
+            a.m("Head", (w * .34, .07, .08), (w * .17, y - h * .26, zz - .03), "#5a2f38", (0, 0, -16))   # sonrisa
+            if fz > zz - .12:
+                a.m("Head", (w * .1, h * .14, .08), (w * .18, y + h * .22, zz - .03), "#5a2f38")
+        # párpado superior y pestañas: da expresión sin tapar el iris
+        for p in [p for p in P if p["ojo"] == "blanco" and p["g"] == "Head"]:
+            w, h, _ = p["size"]
+            x, y, z = p["pos"]
+            a.b("Head", (w * 1.16, h * .16, .16), (x, y + h * .52, z - .03), tono(cab["col"], -.35), (0, 0, 5 if x < 0 else -5))
+            a._ojo = "brillo"
+            a.b("Head", (w * .16, h * .14, .06), (x + (w * .14 if x < 0 else -w * .02), y - h * .26, z - .15), "#ffffff")
+            a._ojo = ""
+
+
 def mejorar(a):
     adorable(a)
+    anatomia(a)
     arm, bor, luz, cue = TEMA[a.biome]
     n = a.rarity + (a.biome - 1) * 0.6            # nivel de poder
     base = list(a.parts)

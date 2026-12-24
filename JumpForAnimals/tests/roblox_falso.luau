@@ -125,6 +125,8 @@ eventos("RemoteEvent", { "OnClientEvent", "OnServerEvent" })
 prop("RemoteFunction", "OnServerInvoke", nil)
 game.JobId = ""
 game:GetService("UserInputService").GamepadEnabled = false
+eventos("UserInputService", { "InputBegan" })
+game:GetService("UserInputService").TouchEnabled = false
 -- lune no enlaza Position con CFrame: las lecturas de X.Position pasan por aquí
 local function posicion(o)
 	if typeof(o) == "Instance" and o:IsA("BasePart") then
@@ -172,6 +174,11 @@ end)
 met("RunService", "IsStudio", function()
 	return true
 end)
+local altas = {}
+met("CollectionService", "GetInstanceAddedSignal", function(_, t)
+	altas[t] = altas[t] or senal()
+	return altas[t]
+end)
 met("Players", "GetPlayers", function(i)
 	return i:GetChildren()
 end)
@@ -188,15 +195,15 @@ met("CollectionService", "GetTagged", function(_, t)
 			end
 		end
 	end
-	if t == "Gira" or t == "Flota" or t == "Lava" then
+	if t ~= "AnimalSalvaje" and t ~= "Hueco" and t ~= "Base" and t ~= "ObjetoEvento" then
 		for _, i in ws.Mundo:GetDescendants() do
-			if i.ClassName == "Model" and i:HasTag(t) then
+			if i:HasTag(t) then
 				table.insert(r, i)
 			end
 		end
 		return r
 	end
-	for _, n in { "Salvajes", "Mundo" } do
+	for _, n in { "Salvajes", "Mundo", "Evento" } do
 		local f = ws:FindFirstChild(n)
 		if f then
 			mirar(f)
@@ -243,6 +250,9 @@ end)
 met("Sound", "Play", function() end)
 met("ParticleEmitter", "Emit", function() end)
 met("Debris", "AddItem", function() end)
+met("Players", "GetPlayerFromCharacter", function(_, m)
+	return if M.jugador and M.jugador.Character == m then M.jugador else nil
+end)
 met("Model", "ScaleTo", function() end)
 met("Players", "GetPlayerByUserId", function(i, id)
 	return if M.jugador and M.jugador.UserId == id then M.jugador else nil
@@ -256,6 +266,22 @@ end)
 met("Workspace", "BulkMoveTo", function(_, p, c)
 	assert(#p == #c)
 	for i, x in p do
+		-- lune no simula soldaduras: con M.soldar se mueven a mano las piezas pegadas a cada raíz
+		if M.soldar and x.Parent then
+			local d = datos(x)
+			if not d.pegadas then
+				d.pegadas = {}
+				for _, q in x.Parent:GetChildren() do
+					local w = q:FindFirstChildOfClass("WeldConstraint")
+					if w and w.Part0 == x and q ~= x then
+						table.insert(d.pegadas, { q, x.CFrame:Inverse() * q.CFrame })
+					end
+				end
+			end
+			for _, q in d.pegadas do
+				q[1].CFrame = c[i] * q[2]
+			end
+		end
 		x.CFrame = c[i]
 	end
 end)

@@ -18,6 +18,9 @@ export type Perfil = {
 	estrellas: number, mutantes: number, fusiones: number, completadas: number, tutorial: number, titulo: string,
 	logros: { [string]: boolean }, titulos: { [string]: boolean }, biomas: { [string]: boolean }, decor: { [string]: boolean },
 	misiones: { dia: number, lista: { any } },
+	-- añadidos en la versión 3
+	favoritos: { [string]: boolean }, reservas: { [string]: boolean }, cosmeticos: { [string]: boolean }, puesto: { [string]: string },
+	mascota: string, calidad: string, eventos: number,
 }
 
 local CLAVE, BLOQUEO = "perfil_v1_", 600
@@ -29,9 +32,11 @@ local almacen: DataStore? = nil
 function DataService.nuevo(): Perfil
 	return {
 		dinero = 0, salto = 0, record = 0, rebirths = 0, espacios = Config.Base.espaciosInicio, nivelBase = 1, pendiente = 0,
-		mochila = {}, colocados = {}, indice = {}, ajustes = { sonido = true, efectos = true, camara = true }, capturas = 0,
+		mochila = {}, colocados = {}, indice = {}, ajustes = { sonido = true, efectos = true, camara = true, cine = true }, capturas = 0,
 		estrellas = 0, mutantes = 0, fusiones = 0, completadas = 0, tutorial = 0, titulo = "",
 		logros = {}, titulos = {}, biomas = {}, decor = {}, misiones = { dia = 0, lista = {} },
+		favoritos = {}, reservas = {}, cosmeticos = {}, puesto = { estela = "clasica", aterrizaje = "onda", skin = "nivel" },
+		mascota = "", calidad = "auto", eventos = 0,
 	}
 end
 
@@ -77,7 +82,7 @@ function DataService.sanear(d: any): Perfil
 			p.ajustes[k] = d.ajustes[k]
 		end
 	end
-	for _, k in { "estrellas", "mutantes", "fusiones", "completadas" } do
+	for _, k in { "estrellas", "mutantes", "fusiones", "completadas", "eventos" } do
 		(p :: any)[k] = math.floor(num(d[k], 0, 1e9, 0))
 	end
 	-- quien ya jugó antes de existir el tutorial no tiene que hacerlo
@@ -101,6 +106,23 @@ function DataService.sanear(d: any): Perfil
 	marcas("decor", function(k)
 		return AchievementService.decor[k] ~= nil
 	end)
+	for _, campo in { "favoritos", "reservas" } do
+		marcas(campo, function(k)
+			return Economy.leer(k) ~= nil
+		end)
+	end
+	marcas("cosmeticos", function(k)
+		local tipo, id = string.match(k, "^(%a+):(%a+)$")
+		return tipo ~= nil and Economy.Cosmetico[tipo] ~= nil and Economy.Cosmetico[tipo][id] ~= nil
+	end)
+	for tipo in p.puesto do
+		local id = type(d.puesto) == "table" and d.puesto[tipo]
+		if type(id) == "string" and p.cosmeticos[tipo .. ":" .. id] then
+			p.puesto[tipo] = id
+		end
+	end
+	p.mascota = if Economy.leer(d.mascota) then d.mascota else ""
+	p.calidad = if d.calidad == "baja" or d.calidad == "media" or d.calidad == "alta" then d.calidad else "auto"
 	p.titulo = if type(d.titulo) == "string" and p.titulos[d.titulo] then d.titulo else ""
 	local m = d.misiones
 	if type(m) == "table" and type(m.dia) == "number" and type(m.lista) == "table" then

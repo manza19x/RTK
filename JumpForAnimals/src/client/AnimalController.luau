@@ -10,11 +10,11 @@ local Builder = require(RS.Shared.AnimalBuilder)
 local Format = require(RS.Shared.Format)
 local Paseo = require(RS.Shared.Paseo)
 local C = require(script.Parent.Componentes)
-local AnimalController = { efectos = true }
+local AnimalController = { efectos = true, indice = {} :: { [string]: boolean } } -- indice lo rellena la interfaz
 
--- MAX animales a la vez; más allá de DETALLE se usan modelos simples y se animan menos
-local MAX, LEJOS, DETALLE = 44, 460, 110
-type Dibujo = { vivo: Builder.Vivo, clave: string, extra: { Instance }, dist: number, simple: boolean, salvaje: boolean, giro: number }
+-- Cuántos animales a la vez y desde qué distancia se simplifican depende de la calidad gráfica
+local Calidad = require(script.Parent.Calidad)
+type Dibujo = { vivo: Builder.Vivo, clave: string, extra: { Instance }, dist: number, simple: boolean, salvaje: boolean, giro: number, susto: number? }
 type Salida = { vivo: Builder.Vivo, t: number, de: Vector3, quien: number, giro: number, extra: { Instance } }
 local puestos: { [BasePart]: Dibujo } = {}
 local saliendo: { Salida } = {}
@@ -25,15 +25,20 @@ local function cartel(v: Builder.Vivo, padre: BasePart, salvaje: boolean): Billb
 	assert(a, "animal desconocido")
 	local r = Config.Rarezas[a.rareza]
 	local g = Instance.new("BillboardGui")
-	g.Size = UDim2.fromOffset(230, 92)
+	g.Size = UDim2.fromOffset(230, 116)
 	g.StudsOffsetWorldSpace = Vector3.new(0, v.altura + (if salvaje then 2 else 0) + 1.8, 0)
 	g.MaxDistance = if salvaje then 230 else 62
 	g.LightInfluence = 0
 	g.Adornee = padre
 	local y = 0
+	if salvaje and not AnimalController.indice[a.id] then
+		local n = C.marco(g, { Size = UDim2.fromOffset(92, 22), Position = UDim2.new(0.5, -46, 0, 0), BackgroundColor3 = C.Rosa }, 8, 2)
+		C.texto(n, { Text = "¡NUEVO!", Size = UDim2.fromScale(1, 1), TextSize = 16 })
+		y = 23
+	end
 	if m then
-		C.texto(g, { Text = m.nombre, Size = UDim2.new(1, 0, 0, 20), TextSize = 17, TextColor3 = m.color })
-		y = 19
+		C.texto(g, { Text = m.nombre, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, y), TextSize = 17, TextColor3 = m.color })
+		y += 19
 	end
 	C.texto(g, { Text = a.nombre, Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, y), TextSize = 21 })
 	C.texto(g, { Text = r.nombre, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, y + 24), TextSize = 17, TextColor3 = r.color:Lerp(C.Blanco, 0.25) })
@@ -59,7 +64,7 @@ local function particulas(p: BasePart, color: Color3, ritmo: number, alto: numbe
 end
 
 local function poner(p: BasePart, clave: string, salvaje: boolean, dist: number)
-	local simple = dist > DETALLE + 15
+	local simple = dist > Calidad.v.detalle + 15
 	local escala = 1
 	if not salvaje then
 		local t = Builder.tamano(clave)
@@ -121,6 +126,8 @@ local function quitar(p: BasePart)
 	end
 end
 
+-- Cada bioma suelta sus propias partículas al capturar: { cuántas, subida o caída, tamaño, abanico }
+local LLUVIA = { { 16, -14, 0.9, 180 }, { 18, -8, 1.1, 180 }, { 26, 4, 0.7, 60 }, { 26, -20, 0.8, 180 }, { 14, 3, 2, 180 }, { 26, 26, 0.9, 50 }, { 24, 0, 0.7, 180 }, { 30, 10, 1.2, 180 } }
 -- Captura: el animal gira, encoge y vuela hacia quien lo atrapó, con una lluvia de su color.
 local function capturar(p: BasePart, d: Dibujo, quien: number)
 	puestos[p] = nil
@@ -137,8 +144,20 @@ local function capturar(p: BasePart, d: Dibujo, quien: number)
 		local e = at:FindFirstChildOfClass("ParticleEmitter") :: ParticleEmitter
 		e.Speed = NumberRange.new(10, 26)
 		e.SpreadAngle = Vector2.new(180, 180)
-		e:Emit(24 + a.rareza * 8)
+		e:Emit(math.ceil((24 + a.rareza * 8) * Calidad.v.particulas))
 		table.insert(extra, at)
+		local B, l = Config.Biomas[a.bioma], LLUVIA[a.bioma]
+		local at2 = particulas(p, B.brillo, 0, 1)
+		at2.Parent = workspace.Terrain
+		at2.WorldPosition = at.WorldPosition
+		local e2 = at2:FindFirstChildOfClass("ParticleEmitter") :: ParticleEmitter
+		e2.Color = ColorSequence.new(B.brillo, B.color)
+		e2.Acceleration = Vector3.new(0, l[2], 0)
+		e2.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, l[3]), NumberSequenceKeypoint.new(1, 0) })
+		e2.Speed = NumberRange.new(6, 16)
+		e2.SpreadAngle = Vector2.new(l[4], l[4])
+		e2:Emit(math.ceil(l[1] * Calidad.v.particulas))
+		table.insert(extra, at2)
 	end
 	table.insert(saliendo, { vivo = d.vivo, t = os.clock(), de = d.vivo.origen.Position, quien = quien, giro = d.giro, extra = extra })
 end
@@ -158,7 +177,7 @@ function AnimalController.repasar(ojo: Vector3)
 					end
 				else
 					local d = (p.Position - ojo).Magnitude
-					if d < LEJOS then
+					if d < Calidad.v.lejos then
 						table.insert(lista, { p = p, clave = clave :: string, d = d, s = etiqueta == "AnimalSalvaje" })
 					end
 				end
@@ -169,7 +188,7 @@ function AnimalController.repasar(ojo: Vector3)
 		return a.d < b.d
 	end)
 	local vale = {}
-	for i = 1, math.min(MAX, #lista) do
+	for i = 1, math.min(Calidad.v.animales, #lista) do
 		vale[lista[i].p] = lista[i]
 	end
 	for p, d in puestos do
@@ -182,7 +201,7 @@ function AnimalController.repasar(ojo: Vector3)
 		if vale[x.p] == x then
 			local d = puestos[x.p]
 			-- cambia de detalle con margen para no estar alternando en el límite
-			local otro = d and ((d.simple and x.d < DETALLE - 15) or (not d.simple and x.d > DETALLE + 25))
+			local otro = d and ((d.simple and x.d < Calidad.v.detalle - 15) or (not d.simple and x.d > Calidad.v.detalle + 25))
 			if d and not otro then
 				d.dist = x.d
 			elseif nuevos < 3 then -- pocos por repaso para no dar tirones
@@ -220,7 +239,22 @@ local function mover(p: BasePart, d: Dibujo, ahora: number, dt: number, yo: Vect
 	d.giro = hacia(d.giro, meta, suave)
 	v.andando += ((if k < 1 then 1 else 0) - v.andando) * suave
 	v.atento += ((if cerca then 1 else 0) - v.atento) * suave
-	v.origen = CFrame.new(pos - Vector3.new(0, 2, 0)) * CFrame.Angles(0, d.giro, 0)
+	-- al acercarte cada uno reacciona a su manera: salta de alegría, da una vuelta o recula con timidez
+	d.susto = if cerca then d.susto or ahora else nil
+	local alto, vuelta, atras = 0, 0, 0
+	if d.susto then
+		local s = ahora - d.susto
+		local quien = Economy.leer(d.clave) :: any
+		local tipo = (quien.bioma + quien.rareza) % 3
+		if tipo == 0 and s < 1.2 then
+			alto = math.abs(math.sin(s / 1.2 * math.pi * 3)) * (1.2 - s) * 2
+		elseif tipo == 1 and s < 0.8 then
+			vuelta = s / 0.8 * math.pi * 2
+		elseif tipo == 2 then
+			atras = math.min(1, s / 0.3) * math.max(0, 1 - math.max(0, s - 1.4) / 0.8) * 2
+		end
+	end
+	v.origen = CFrame.new(pos - Vector3.new(0, 2 - alto, 0)) * CFrame.Angles(0, d.giro + vuelta, 0) * CFrame.new(0, 0, atras)
 	for _, x in d.extra do
 		if x.Name == "Columna" then
 			(x :: Part).CFrame = CFrame.new(pos + Vector3.new(0, (x :: Part).Size.X / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
@@ -236,7 +270,7 @@ function AnimalController.iniciar()
 	carpeta.Parent = workspace
 	task.spawn(function()
 		while true do
-			AnimalController.repasar(workspace.CurrentCamera.CFrame.Position)
+			AnimalController.repasar(Calidad.ojo())
 			task.wait(0.15)
 		end
 	end)

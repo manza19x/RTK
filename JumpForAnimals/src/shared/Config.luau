@@ -143,4 +143,56 @@ Config.Decoraciones = {
 Config.Premio = { segundos = 240, minimo = 150 } -- dinero de una misión = segundos de tus ingresos
 Config.Paseo = { cerca = 20, velocidad = 5, pausa = { 2, 6 } }
 
+-- ============================================================ versión 3
+-- Cosméticos: solo aspecto, no dan ventaja. precio en estrellas; evento = se gana cumpliendo ese evento.
+Config.Cosmeticos = {
+	estela = {
+		{ id = "clasica", nombre = "Clásica", precio = 0, c1 = c("ffffff"), c2 = c("c8ff5a"), bioma = true },
+		{ id = "fuego", nombre = "Fuego", precio = 15, c1 = c("ffd23f"), c2 = c("ff3d14") },
+		{ id = "hielo", nombre = "Hielo", precio = 15, c1 = c("ffffff"), c2 = c("4fc8ff") },
+		{ id = "arcoiris", nombre = "Arcoíris", precio = 60, c1 = c("ff4d6d"), c2 = c("4dffc3"), arcoiris = true },
+		{ id = "meteoro", nombre = "Meteoro", evento = "meteoritos", c1 = c("ffb02e"), c2 = c("5a1414") },
+		{ id = "eclipse", nombre = "Eclipse", evento = "eclipse", c1 = c("ffcf2e"), c2 = c("1b0c2e") },
+		{ id = "aurora", nombre = "Aurora", evento = "aurora", c1 = c("4dffc3"), c2 = c("b66bff") },
+	},
+	aterrizaje = {
+		{ id = "onda", nombre = "Onda", precio = 0, color = c("ffffff") },
+		{ id = "flores", nombre = "Flores", precio = 12, color = c("ff8fc0") },
+		{ id = "trueno", nombre = "Trueno", precio = 25, color = c("ffe14d") },
+		{ id = "corazones", nombre = "Corazones", precio = 25, color = c("ff4d6d") },
+		{ id = "cristales", nombre = "Cristales", evento = "cristales", color = c("6fefff") },
+		{ id = "gigante", nombre = "Pisotón gigante", evento = "gigantes", color = c("c98a6a") },
+	},
+	skin = {
+		{ id = "nivel", nombre = "Según nivel", precio = 0 },
+		{ id = "dulce", nombre = "Dulce", precio = 30, tema = { "ff8fc0", "ffffff", "ffe0ec", "ffc4dc", "7fe6ff" } },
+		{ id = "bosque", nombre = "Bosque", precio = 30, tema = { "3f6b3a", "8fd14f", "d9c79a", "c2ad7c", "c8ff5a" } },
+		{ id = "oceano", nombre = "Océano", precio = 40, tema = { "1f5f9a", "7fe0ff", "d6f3ff", "a9dff5", "2fe9ff" } },
+		{ id = "lava", nombre = "Lava", precio = 50, tema = { "2b181d", "ff5a14", "4a2f38", "3a232a", "ffb01f" } },
+		{ id = "galaxia", nombre = "Galaxia", precio = 90, tema = { "1b0c3e", "b388ff", "2f1a66", "241250", "ff4fe6" } },
+	},
+}
+
+-- Calidad gráfica. "auto" empieza en alta (media en móvil) y baja sola si el aparato va justo.
+Config.Calidad = {
+	baja = { animales = 18, detalle = 50, lejos = 260, studs = 0, hierba = 0, decor = 160, sombras = false, particulas = 0.25 },
+	media = { animales = 30, detalle = 80, lejos = 360, studs = 90, hierba = 60, decor = 260, sombras = true, particulas = 0.6 },
+	alta = { animales = 44, detalle = 110, lejos = 460, studs = 170, hierba = 130, decor = 380, sombras = true, particulas = 1 },
+}
+
+-- Eventos especiales cooperativos. meta = aportes por jugador (el objetivo es del equipo entero).
+-- Quien aporta al menos `minimo` cobra si el equipo llega a la meta, y gana el cosmético la primera vez.
+Config.Eventos = {
+	cada = { 480, 660 }, dura = 120, descanso = 6, minimo = 3,
+	lista = {
+		{ id = "meteoritos", nombre = "Lluvia de meteoritos", objetivo = "Rompe meteoritos en la Pradera", meta = 8, estrellas = 12, color = c("ff7a14") },
+		{ id = "eclipse", nombre = "Eclipse solar", objetivo = "Atrapa animales en la oscuridad", meta = 7, estrellas = 12, color = c("ffcf2e") },
+		{ id = "cristales", nombre = "Tormenta de cristales", objetivo = "Recoge cristales saltando", meta = 12, estrellas = 12, color = c("6fefff") },
+		{ id = "aurora", nombre = "Aurora celestial", objetivo = "Cruza los anillos de luz", meta = 10, estrellas = 12, color = c("4dffc3") },
+		{ id = "gigantes", nombre = "Invasión de gigantes", objetivo = "Calmad al animal gigante entre todos", meta = 14, estrellas = 18, color = c("ff4f7d") },
+	},
+}
+
+Config.Cinematica = { rarezaMin = 6, dura = 3.4 }
+
 return Config
