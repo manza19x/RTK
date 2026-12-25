@@ -1,0 +1,7 @@
+// node graba.js fotos t1,t2 carpeta | node graba.js tramo i n carpeta
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http');process.chdir(__dirname);const [,,modo,a,n,car]=process.argv;
+const srv=http.createServer((q,r)=>{try{r.end(fs.readFileSync('.'+q.url.split('?')[0].replace(/\/$/,'/index.html')))}catch(e){r.statusCode=404;r.end()}}).listen(0);
+(async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}),p=await b.newPage({viewport:{width:1080,height:1920}});p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>m.type()=='error'&&console.log(m.text().slice(0,400)));await p.goto(`http://localhost:${srv.address().port}/#video`);await p.waitForFunction(()=>window.listo||document.title=='ok',null,{timeout:90000});const D=await p.evaluate(()=>window.listo);const foto=async(t,f)=>{await p.evaluate(t=>renderAt(t),t);for(let k=0;;k++)try{return await p.screenshot({path:f,type:'jpeg',quality:95})}catch(e){if(k>3)throw e}};
+if(modo=='fotos'){fs.mkdirSync(n,{recursive:true});const T=Date.now(),l=a.split(',');for(const t of l)try{await foto(+t,`${n}/${t}.jpg`)}catch(e){console.log(t,e.message.slice(0,300))}console.log('dura',D,'ms/foto',(Date.now()-T)/l.length)}
+else{fs.mkdirSync(car,{recursive:true});const N=Math.round(D*30);for(let i=+a;i<N;i+=+n){const f=`${car}/${String(i).padStart(5,'0')}.jpg`;if(fs.existsSync(f))continue;await foto(i/30,f+'.tmp.jpg');fs.renameSync(f+'.tmp.jpg',f)}}
+await b.close();srv.close()})()
