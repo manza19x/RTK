@@ -12,6 +12,6 @@ Personaje original: no es un retrato de Felix Baumgartner ni usa marcas.
 
 ## Estado
 - Hecho: ficha del personaje y una imagen de prueba (4 rondas).
-- Falta: aprobación, escenas, animación, sonido y render.
+- Hecho: 24 tomas (`video.js`), sonido (`sonido.py`). Render: `node graba.js tramo 0 1 cuadros` y ffmpeg.
 
 `node foto.js ficha hero` vuelve a dibujar las dos imágenes.
