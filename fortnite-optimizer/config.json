@@ -1,0 +1,9 @@
+{
+  "segundosCaptura": 90,
+  "segundosEspera": 15,
+  "pasadas": 3,
+  "umbralPorcentaje": 2,
+  "limites": [200, 240, 0],
+  "limiteNormal": 200,
+  "appsCerrar": ["chrome", "msedge", "firefox", "opera", "brave", "Spotify", "steam", "OneDrive", "ms-teams", "EADesktop", "Battle.net"]
+}
